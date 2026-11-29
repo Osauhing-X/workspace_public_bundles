@@ -32,7 +32,7 @@
   onMount(load);
   const contactName = contact => [contact.first_name ?? contact.firstName, contact.last_name ?? contact.lastName].filter(Boolean).join(' ');
   async function savePerson(event){
-    event.preventDefault();
+    if(!event.currentTarget.form?.reportValidity())return;
     const pending={...draft};
     if(await operation({...pending,action:'person-save'},'Person saved.')){
       source='people';selectedEmail=pending.email.trim().toLowerCase();draft=null;
@@ -55,12 +55,12 @@
 {#if directoryAvailable}
  <button onclick={()=>{source='people';draft={name:'',email:'',role:'',team:''};}}>Add person</button>
  {#if draft}
-  <form class="person-editor" onsubmit={savePerson}>
+  <form class="person-editor">
    <label>Name<input required maxlength="160" bind:value={draft.name}></label>
    <label>Email<input type="email" required maxlength="254" bind:value={draft.email}></label>
    <label>Role<input maxlength="100" bind:value={draft.role}></label>
    <label>Team<input maxlength="100" bind:value={draft.team}></label>
-   <button type="submit" disabled={saving}>Save person</button>
+   <button type="button" onclick={savePerson} disabled={saving}>Save person</button>
    <button type="button" onclick={()=>draft=null}>Cancel</button>
   </form>
  {/if}
