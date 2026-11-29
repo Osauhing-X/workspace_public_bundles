@@ -9,7 +9,7 @@ export const labels = {
   "labelsHelp": "Separate labels with commas. Up to 20 labels, 32 characters each.",
   "filterTasks": "Filter tasks",
   "searchTasks": "Search tasks",
-  "searchPlaceholder": "Search titles, descriptions or labels…",
+  "searchPlaceholder": "Search by ID, title, description or label…",
   "filterLabel": "Filter by label",
   "allLabels": "All labels",
   "clearFilters": "Clear filters",
