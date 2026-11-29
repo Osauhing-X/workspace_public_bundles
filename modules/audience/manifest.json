@@ -2,10 +2,11 @@
   "schema_version": 1,
   "id": "audience",
   "kind": "module",
-  "version": "0.1.9",
+  "version": "0.2.0",
   "api":[{"id":"contacts","mode":"read","entry":"api/contacts.js","export":"contacts","provider_reads":[{"id":"resend","integration":"io.extaas.resend","action":"contact-overview"},{"id":"stripe","integration":"io.extaas.stripe","action":"customer-contacts"},{"id":"supabase","integration":"io.extaas.supabase","action":"auth-contacts"}]}],
   "icon": "ui/icon.svg",
-  "name": "Communication",
+  "name": "Human Resources",
+  "stage": "development",
   "description": "View configured Resend, Stripe and Supabase Auth contacts, combine matching emails and manage Resend subscriptions.",
   "module_service_gateway": 1,
   "source": {
