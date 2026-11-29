@@ -4,10 +4,11 @@
   import AudienceBoard from '../legacy/routes/audience-board.svelte';
   const i18n = { title: 'Resend contacts', subscribers: 'Subscribers', description: 'Manage contacts in the selected Resend account. Subscription changes apply only to Resend.', landingVisibility: 'Website subscription form' };
   let groups=$state([]),allContacts=$state([]),setup=$state([]),source=$state('all'),search=$state('');
+  let people=$state([]), directoryAvailable=$state(false), draft=$state(null);
   let pageIndex=$state(0), selectedEmail=$state('');
   $effect(()=>{source;search;pageIndex=0;});
   const selected=$derived(groups.find(group=>group.id===source));
-  const rows=$derived((source==='all'?allContacts:selected?.contacts??[]).filter(contact=>`${contact.email} ${contact.name??''}`.toLowerCase().includes(search.toLowerCase())));
+  const rows=$derived((source==='people'?people:source==='all'?allContacts:selected?.contacts??[]).filter(contact=>`${contact.email} ${contact.name??''}`.toLowerCase().includes(search.toLowerCase())));
   const pageRows=$derived(rows.slice(pageIndex*50,(pageIndex+1)*50));
   const person=$derived(pageRows.find(contact=>contact.email===selectedEmail)??pageRows[0]);
   const displayName=contact=>contact.name?.trim()||contact.email;
@@ -20,15 +21,23 @@
       const response = await moduleRequest('module'); const result = await response.json();
       if (typeof result.public_enabled === 'boolean') publicEnabled = result.public_enabled;
       if (!response.ok || result.error) throw new Error(result.error || 'Could not load contacts.');
+      directoryAvailable=Array.isArray(result.people);people=result.people??[];
       contacts = result.contacts ?? []; loaded = true;
       groups=result.groups??[{id:'resend',label:'Resend',status:'ready',contacts}];allContacts=result.all_contacts??contacts.map(contact=>({...contact,sources:['resend']}));setup=result.setup??[];
       pageIndex=0;
-      if(source!=='all'&&!groups.some(group=>group.id===source))source='all';
+      if(source!=='all'&&source!=='people'&&!groups.some(group=>group.id===source))source='all';
     } catch (reason) { error = reason.message; }
     finally { loading = false; }
   }
   onMount(load);
   const contactName = contact => [contact.first_name ?? contact.firstName, contact.last_name ?? contact.lastName].filter(Boolean).join(' ');
+  async function savePerson(event){
+    event.preventDefault();
+    const pending={...draft};
+    if(await operation({...pending,action:'person-save'},'Person saved.')){
+      source='people';selectedEmail=pending.email.trim().toLowerCase();draft=null;
+    }
+  }
   async function operation(payload, success) {
     saving = true; error = null; message = null;
     try {
@@ -42,7 +51,21 @@
   }
 </script>
 <main>
-<section class="communication"><header><div><small>PEOPLE DIRECTORY</small><h1>Human Resources</h1><p>One contact overview, with each source kept separate. A customer or Auth account is not proof of marketing consent.</p></div><button disabled={loading||saving} onclick={load}>{loading?'Loading…':'Refresh contacts'}</button></header><nav aria-label="Contact sources"><button class:active={source==='all'} onclick={()=>source='all'}>All <span>{allContacts.length}</span></button>{#each groups as group}<button class:active={source===group.id} onclick={()=>source=group.id}>{group.label} <span>{group.status==='ready'?group.contacts.length:'Unavailable'}</span></button>{/each}</nav>{#if error}<p role="alert">{error}</p>{/if}{#each setup as note}<p class="hint">{note} Choose connections in Module information → Service connections.</p>{/each}{#each groups.filter(group=>group.status==='unavailable') as group}<p class="warning" role="status">{group.error}</p>{/each}{#if loaded&&!groups.length}<p>No configured contact source is available. Select an installed connection in Service connections below.</p>{/if}
+<section class="communication"><header><div><small>PEOPLE DIRECTORY</small><h1>Human Resources</h1><p>One contact overview, with each source kept separate. A customer or Auth account is not proof of marketing consent.</p></div><button disabled={loading||saving} onclick={load}>{loading?'Loading…':'Refresh contacts'}</button></header><nav aria-label="Contact sources">{#if directoryAvailable}<button class:active={source==='people'} onclick={()=>source='people'}>People <span>{people.length}</span></button>{/if}<button class:active={source==='all'} onclick={()=>source='all'}>All <span>{allContacts.length}</span></button>{#each groups as group}<button class:active={source===group.id} onclick={()=>source=group.id}>{group.label} <span>{group.status==='ready'?group.contacts.length:'Unavailable'}</span></button>{/each}</nav>{#if error}<p role="alert">{error}</p>{/if}{#each setup as note}<p class="hint">{note} Choose connections in Module information → Service connections.</p>{/each}{#each groups.filter(group=>group.status==='unavailable') as group}<p class="warning" role="status">{group.error}</p>{/each}{#if loaded&&!groups.length}<p>No configured contact source is available. Select an installed connection in Service connections below.</p>{/if}
+{#if directoryAvailable}
+ <button onclick={()=>{source='people';draft={name:'',email:'',role:'',team:''};}}>Add person</button>
+ {#if draft}
+  <form class="person-editor" onsubmit={savePerson}>
+   <label>Name<input required maxlength="160" bind:value={draft.name}></label>
+   <label>Email<input type="email" required maxlength="254" bind:value={draft.email}></label>
+   <label>Role<input maxlength="100" bind:value={draft.role}></label>
+   <label>Team<input maxlength="100" bind:value={draft.team}></label>
+   <button type="submit" disabled={saving}>Save person</button>
+   <button type="button" onclick={()=>draft=null}>Cancel</button>
+  </form>
+ {/if}
+ {#if source==='people'&&message}<p role="status">{message}</p>{/if}
+{/if}
 {#if source!=='resend'}<label class="search">Find a contact<input type="search" bind:value={search} placeholder="Email or name"></label><div class="people-directory">
   <aside aria-label="People">
     {#each pageRows as contact (contact.email)}
@@ -59,9 +82,10 @@
       <h2>{displayName(person)}</h2>
       <dl>
         <dt>Email</dt><dd><a href={'mailto:'+encodeURIComponent(person.email)}>{person.email}</a></dd>
-        <dt>Sources</dt><dd>{(person.sources??[source]).map(id=>groups.find(group=>group.id===id)?.label??id).join(', ')}</dd>
-        <dt>Email consent</dt><dd>{person.unsubscribed===true?'Opted out':'Not inferred'}</dd>
+        {#if source==='people'}<dt>Role</dt><dd>{person.role||'—'}</dd><dt>Team</dt><dd>{person.team||'—'}</dd>{:else}<dt>Sources</dt><dd>{(person.sources??[source]).map(id=>groups.find(group=>group.id===id)?.label??id).join(', ')}</dd>
+        <dt>Email consent</dt><dd>{person.unsubscribed===true?'Opted out':'Not inferred'}</dd>{/if}
       </dl>
+      {#if source==='people'}<button onclick={()=>draft={...person}}>Edit person</button>{/if}
     </article>
   {/if}
 </div><div class="contact-paging"><span>{rows.length} contacts · page {pageIndex+1} of {Math.max(1,Math.ceil(rows.length/50))}</span><button disabled={pageIndex===0} onclick={()=>pageIndex--}>Previous</button><button disabled={(pageIndex+1)*50>=rows.length} onclick={()=>pageIndex++}>Next</button></div>{/if}</section>
@@ -85,4 +109,4 @@
 .person-card dt{font-weight:600}
 .person-card dd{margin:0;overflow-wrap:anywhere}
 @media(max-width:620px){.people-directory{grid-template-columns:1fr}.people-directory aside{max-height:240px}.person-card{padding:16px}}
-</style>
+ .person-editor{display:grid;gap:.75rem;grid-template-columns:repeat(2,minmax(0,1fr));margin-block:1rem;max-width:40rem}.person-editor label{display:grid;gap:.25rem}.person-editor input{width:100%;min-width:0}.person-editor button{justify-self:start}</style>
