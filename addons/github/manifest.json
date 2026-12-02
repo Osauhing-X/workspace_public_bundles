@@ -1,0 +1,14 @@
+{
+  "schema_version": 2,
+  "id": "workspace-github",
+  "kind": "addon",
+  "version": "1.0.0",
+  "stage": "development",
+  "name": "GitHub",
+  "description": "Connect GitHub accounts and use their permitted repositories in Workspace.",
+  "icon": "ui/logo.svg",
+  "logo": "ui/logo.svg",
+  "banner": "ui/banner.png",
+  "environment": [],
+  "runtime": { "type": "none" }
+}
