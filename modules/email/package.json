@@ -1,9 +1,0 @@
-{
-  "name": "@extaas/module-email",
-  "private": true,
-  "version": "0.1.10",
-  "type": "module",
-  "scripts": {
-    "start": "node server/index.js"
-  }
-}

@@ -1,9 +1,0 @@
-{
-  "name": "@extaas/module-audience",
-  "private": true,
-  "version": "0.2.1",
-  "type": "module",
-  "scripts": {
-    "start": "node server/index.js"
-  }
-}
