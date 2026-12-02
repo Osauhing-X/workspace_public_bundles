@@ -1,9 +1,0 @@
-{
-  "name": "@extaas/module-admin",
-  "private": true,
-  "version": "0.1.7",
-  "type": "module",
-  "scripts": {
-    "test": "node --test tests/*.test.js"
-  }
-}
