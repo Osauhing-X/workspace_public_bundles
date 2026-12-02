@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "id": "workspace-preferences",
+  "kind": "addon",
+  "name": "Workspace Preferences",
+  "version": "1.0.0",
+  "description": "Adds the original accessibility and language preferences to the Workspace header.",
+  "core_features": ["preferences"],
+  "environment": [],
+  "runtime": {"type": "none"}
+}
