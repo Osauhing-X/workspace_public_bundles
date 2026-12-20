@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Prompt</title>
+<style>
+:root{color-scheme:light dark;--accent:var(--oux-accent,#da3);--line:color-mix(in srgb,CanvasText 23%,Canvas);--panel:color-mix(in srgb,CanvasText 4%,Canvas);--muted:color-mix(in srgb,CanvasText 72%,Canvas)}*{box-sizing:border-box}
+body{margin:0;color:CanvasText;background:Canvas;font:14px/1.5 system-ui,sans-serif}
+main{width:min(100%,1080px);padding:clamp(16px,4vw,36px);margin-inline:auto;display:grid;gap:14px}
+h1,h2,p{margin:0}h1{font-size:28px;line-height:1.2}h2{font-size:15px}.muted{color:var(--muted)}
+.hero{border-block-end:3px solid var(--accent);padding:0 0 16px;display:grid;gap:6px}
+.eyebrow{font-size:11px;letter-spacing:.12em;font-weight:700}
+details,.output{border:1px solid var(--line);border-radius:8px;background:var(--panel)}summary{cursor:pointer;padding:12px 16px;font-weight:700}details[open]>summary{border-bottom:1px solid var(--line)}
+.body,.output{padding:16px;display:grid;gap:12px}.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.fields{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+label{display:grid;gap:4px;min-width:0}input,select,textarea,button{font:inherit;border:1px solid #999;border-radius:4px;padding:8px 10px;min-height:38px;max-width:100%;min-width:0}
+input,select,textarea{background:#fff;color:#161616;width:100%}textarea{resize:vertical;min-height:70px}button{background:Canvas;color:CanvasText;cursor:pointer}button.primary{background:#da3;color:#121212;border-color:#967015;font-weight:700}button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:2px solid #2878c8;outline-offset:2px}[hidden]{display:none!important}.card{border:1px solid var(--line);border-radius:6px;padding:10px;display:grid;gap:7px}.card+.card{margin-top:8px}
+.output pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto;margin:0;padding:10px;border:1px solid var(--line)}
+#status:empty{display:none}.error{font-weight:700}.short{max-width:260px}
+</style>
+</head>
+<body><main id="module">
+<header class="hero"><p class="eyebrow">WORKSPACE / DEVELOPMENT TOOLS</p><h1>AI Prompt</h1><p class="muted">Turn a package idea into a structured brief for your AI coding tool. Nothing is sent to an AI service.</p></header>
+<p id="status" role="status" aria-live="polite"></p>
+<details open><summary>01 · Package configuration</summary><div class="body">
+<div class="row"><button id="import" type="button">Import a development ZIP</button><input id="upload" type="file" accept=".zip,application/zip" hidden><span id="mode" class="muted">New brief</span><button id="reset" type="button" hidden>Start a new brief</button></div>
+<div class="fields">
+<label>Scope<select id="scope"><option value="individual">Individual package</option><option value="bundle">Bundle</option></select></label>
+<label>Name<input id="name" maxlength="100" placeholder="Inventory"></label>
+<label data-single>Package type<select id="kind"></select></label>
+<label data-single>Package ID<input id="id" maxlength="64" spellcheck="false" placeholder="inventory"></label>
+<label data-single>Version<input id="version" value="0.1.0" maxlength="64"></label>
+<label id="integration-field" hidden>Integration ID<input id="integrationId" maxlength="128" placeholder="ee.company.inventory"></label>
+</div><label>Description<textarea id="description" maxlength="400" rows="2"></textarea></label>
+<div id="bundle" hidden><h2>Child packages</h2><div id="children"></div><button id="add-child" type="button">Add package</button></div>
+</div></details>
+<details open><summary>02 · Development requirements</summary><div class="body">
+<p class="muted">Add separate tasks. Keep finished items in the brief so the next revision preserves them.</p><div id="cards"></div><div><button id="add-card" type="button">Add requirement</button></div>
+</div></details>
+<details><summary>03 · Connections and API notes</summary><div class="body">
+<label>Dependencies, approved actions and API contracts<textarea id="connections" maxlength="10000" rows="5" placeholder="List known packages and paste only documented API paths or response shapes."></textarea></label><p class="muted">Do not include tokens, credentials or customer data. These notes do not grant any access.</p>
+</div></details>
+<section class="output" aria-labelledby="out-title"><h2 id="out-title">Development brief</h2>
+<div class="row"><button class="primary" id="generate" type="button">Generate preview</button><button id="download" type="button" disabled>Download ZIP</button><button id="copy" type="button" disabled>Copy prompt</button></div>
+<label id="file-wrap" class="short" hidden>Preview file<select id="files"></select></label>
+<pre id="preview" tabindex="0" hidden></pre>
+</section>
+</main><script src="generator.js"></script><script src="app.js"></script></body></html>

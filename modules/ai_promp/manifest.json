@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "id": "ai-promp",
+  "kind": "module",
+  "version": "0.1.0",
+  "stage": "development",
+  "name": "AI Prompt",
+  "description": "Prepare a local development brief and ZIP for a Workspace package.",
+  "ui": { "document": "ui/index.html", "tab_label": "AI Prompt", "content_width": 1200 },
+  "runtime": { "type": "none" },
+  "environment": [],
+  "actions": [],
+  "cron": []
+}
