@@ -4,45 +4,97 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI Prompt</title>
 <style>
-:root{color-scheme:light dark;--accent:var(--oux-accent,#da3);--line:color-mix(in srgb,CanvasText 23%,Canvas);--panel:color-mix(in srgb,CanvasText 4%,Canvas);--muted:color-mix(in srgb,CanvasText 72%,Canvas)}*{box-sizing:border-box}
-body{margin:0;color:CanvasText;background:Canvas;font:14px/1.5 system-ui,sans-serif}
-main{width:min(100%,1080px);padding:clamp(16px,4vw,36px);margin-inline:auto;display:grid;gap:14px}
-h1,h2,p{margin:0}h1{font-size:28px;line-height:1.2}h2{font-size:15px}.muted{color:var(--muted)}
-.hero{border-block-end:3px solid var(--accent);padding:0 0 16px;display:grid;gap:6px}
-.eyebrow{font-size:11px;letter-spacing:.12em;font-weight:700}
-details,.output{border:1px solid var(--line);border-radius:8px;background:var(--panel)}summary{cursor:pointer;padding:12px 16px;font-weight:700}details[open]>summary{border-bottom:1px solid var(--line)}
-.body,.output{padding:16px;display:grid;gap:12px}.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.fields{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
-label{display:grid;gap:4px;min-width:0}input,select,textarea,button{font:inherit;border:1px solid #999;border-radius:4px;padding:8px 10px;min-height:38px;max-width:100%;min-width:0}
-input,select,textarea{background:#fff;color:#161616;width:100%}textarea{resize:vertical;min-height:70px}button{background:Canvas;color:CanvasText;cursor:pointer}button.primary{background:#da3;color:#121212;border-color:#967015;font-weight:700}button:disabled{opacity:.55;cursor:default}
-:focus-visible{outline:2px solid #2878c8;outline-offset:2px}[hidden]{display:none!important}.card{border:1px solid var(--line);border-radius:6px;padding:10px;display:grid;gap:7px}.card+.card{margin-top:8px}
-.output pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto;margin:0;padding:10px;border:1px solid var(--line)}
-#status:empty{display:none}.error{font-weight:700}.short{max-width:260px}
-</style>
-</head>
-<body><main id="module">
-<header class="hero"><p class="eyebrow">WORKSPACE / DEVELOPMENT TOOLS</p><h1>AI Prompt</h1><p class="muted">Turn a package idea into a structured brief for your AI coding tool. Nothing is sent to an AI service.</p></header>
-<p id="status" role="status" aria-live="polite"></p>
-<details open><summary>01 · Package configuration</summary><div class="body">
-<div class="row"><button id="import" type="button">Import a development ZIP</button><input id="upload" type="file" accept=".zip,application/zip" hidden><span id="mode" class="muted">New brief</span><button id="reset" type="button" hidden>Start a new brief</button></div>
-<div class="fields">
-<label>Scope<select id="scope"><option value="individual">Individual package</option><option value="bundle">Bundle</option></select></label>
-<label>Name<input id="name" maxlength="100" placeholder="Inventory"></label>
-<label data-single>Package type<select id="kind"></select></label>
-<label data-single>Package ID<input id="id" maxlength="64" spellcheck="false" placeholder="inventory"></label>
-<label data-single>Version<input id="version" value="0.1.0" maxlength="64"></label>
-<label id="integration-field" hidden>Integration ID<input id="integrationId" maxlength="128" placeholder="ee.company.inventory"></label>
-</div><label>Description<textarea id="description" maxlength="400" rows="2"></textarea></label>
+:root{--accent:#da3;--bg:#f4f5f6;--line:#d9dde2;--ink:#151b25;--muted:#68717c;--width:1120px}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Arial,sans-serif}button,input,select,textarea{font:inherit}button,select{cursor:pointer}button,input,select,textarea{border:1px solid #cbd0d6;border-radius:4px;padding:9px 12px;background:white;color:inherit}button:hover{border-color:#9b791e}button:disabled{opacity:.45;cursor:default}button.primary{background:var(--accent);border-color:var(--accent);color:#111;font-weight:bold}button.danger{color:#a12720}
+main.standard{max-width:var(--width);margin:auto;padding:20px}
+h1,h2,p{margin:0}.muted,small{color:var(--muted)}
+.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.field{display:grid;gap:6px;min-width:0;font-size:12px;font-weight:600}
+.field :is(input,textarea,select){width:100%;font-weight:normal}
+.grid,.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+:focus-visible{outline:2px solid #2878c8;outline-offset:2px}
+[hidden]{display:none!important}.dev-grid>*{min-width:0}
+.section-title h1{line-height:1.2}.section-title p{margin-top:5px}
+.dev-shell{display:grid;gap:18px}.dev-shell .section-title{margin:0}.eyebrow{font:10px monospace;letter-spacing:1.2px}.dev-shell h1{font-size:32px}.dev-tag{font:10px monospace;letter-spacing:1px;color:var(--muted);border:1px solid var(--line);padding:7px 10px;background:white}.mode-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.mode{display:flex;align-items:center;text-align:left;gap:14px;padding:18px;background:white;border-color:var(--line)}.mode.chosen{border-color:#b78a16;box-shadow:inset 0 0 0 1px #b78a16;background:#fffdf6}.mode b,.mode small,.bundle-type small{display:block}.mode-icon{display:grid;place-items:center;min-width:40px;height:40px;background:#f1e7c8;border-radius:5px;font-size:23px}.mode-radio{margin-left:auto;width:16px;height:16px;border:1px solid #aeb5bd;border-radius:50%}.chosen .mode-radio{border:5px solid #b78a16}.dev-grid{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:16px;align-items:start}.dev-main,.dev-aside{display:grid;gap:14px}.dev-aside{position:sticky;top:16px}.dev-panel{background:white;border:1px solid var(--line);border-radius:5px;overflow:hidden}.dev-head{padding:16px;display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--line)}.dev-head h2{font-size:16px}.num{font:12px monospace;color:#8b6a14;background:#f6eed5;padding:8px;border-radius:4px}.dev-body{padding:16px;display:grid;gap:14px}.feature-list{display:flex;flex-wrap:wrap;gap:12px;font-size:12px}.feature-list label,.history-grid label{display:flex;align-items:center;gap:4px}.dev-shell input[type=checkbox]{accent-color:#b78a16;width:15px;height:15px;flex-shrink:0}.dev-shell textarea{width:100%;resize:vertical;line-height:1.6}.source-group{margin-bottom:8px}.source-group:last-child{margin:0}.source-group summary{padding:10px 12px}.source-group summary small{float:right}.source-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px}.source-card{border:1px solid var(--line);border-radius:4px;display:flex;align-items:flex-start;gap:8px;padding:10px;cursor:pointer;min-width:0}.source-card.selected{background:#fffcf2;border-color:#d6b65d}.source-card b{font-size:12px;display:block}.source-card small{display:block;font-size:11px;overflow-wrap:anywhere}.auto-label{font-size:9px;color:#8b6a14;margin-left:auto}.bundle-type{display:flex;align-items:center;gap:10px}.mini-kv{display:grid;grid-template-columns:1fr auto;gap:10px;padding:14px 0 0;border-top:1px solid var(--line);font-size:12px}.mini-kv span{color:var(--muted)}.selected-list{display:grid;gap:6px;max-height:180px;overflow:auto}.selected-list>div{display:flex;justify-content:space-between;font-size:12px;gap:8px}.file-list button{border:0;border-bottom:1px solid var(--line);border-radius:0;width:100%;display:flex;align-items:center;gap:9px;text-align:left;padding:13px;font-size:11px;overflow-wrap:anywhere}.file-list button>span:nth-child(2){flex:1;min-width:0}.file-list small{display:block;font-size:10px}.file-symbol{display:grid;place-items:center;width:27px;height:30px;background:#eef0f2;border-radius:4px;font:13px monospace}.history-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.history-grid>div{background:#f5f6f7;border-top:3px solid #c5cbd2;padding:10px;min-width:0}.history-grid>div:nth-child(2){border-color:#da3}.history-grid strong{display:block;font-size:22px}.history-grid p{font-size:11px;overflow-wrap:anywhere}.history-grid small{font-size:9px;letter-spacing:.5px}.import-panel{padding:16px;display:flex;align-items:center;justify-content:space-between;gap:12px}.file-button{position:relative;cursor:pointer;border:1px solid var(--line);padding:9px 14px;border-radius:4px;white-space:nowrap}.file-button input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}.dev-dialog{width:min(850px,95vw);max-height:85vh;border:1px solid var(--line);border-radius:6px;padding:20px}.dev-dialog::backdrop{background:#0007}.dev-dialog pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#131920;color:#e4e9ef;padding:18px;max-height:55vh;overflow:auto;font:12px/1.6 monospace}@media(max-width:850px){.dev-grid{grid-template-columns:1fr}.dev-aside{position:static}}@media(max-width:550px){.mode-grid,.source-grid{grid-template-columns:1fr}.dev-tag{display:none}.history-grid{grid-template-columns:1fr}.import-panel{align-items:flex-start;flex-direction:column}}
+.config-form{display:grid;gap:0;border:1px solid var(--line);border-radius:5px;overflow:hidden}.config-group{display:grid;grid-template-columns:minmax(125px,0.8fr) minmax(0,1.8fr);gap:20px;padding:20px}.config-group+.config-group{border-top:1px solid var(--line)}.config-label{display:grid;align-content:start;gap:5px}.config-label b{font-size:13px}.config-fields{display:grid;gap:14px;min-width:0}.config-fields .field{font-size:12px;font-weight:600;min-width:0}.config-fields input,.config-fields select,.config-fields textarea{width:100%;font-weight:normal;background:#fafbfc;min-width:0}.config-fields :is(input,select,textarea):focus{outline:2px solid #da36;border-color:#b78a16}.config-fields small{font-weight:normal}.identity-grid{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:10px}.gated-step{position:relative}.gated-step.locked .dev-body{filter:blur(4px);opacity:.45;pointer-events:none;user-select:none}.gated-step.locked:after{content:'Complete step 01 to continue';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#fff;border:1px solid var(--line);box-shadow:0 4px 20px #0001;padding:12px 18px;border-radius:4px;white-space:nowrap;font-size:12px;font-weight:600}.gated-step.locked .dev-head{opacity:.65}@media(max-width:650px){.config-group{grid-template-columns:1fr;gap:12px;padding:14px}}
+.dev-body.config-body{padding:0;gap:0}.config-form{border:0;border-radius:0;overflow:visible}.config-group{padding:20px}
+/* Requirements board — independent cards, Core visual language. */
+.kanban-body{padding:0!important;display:block!important}.req-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}.req-board.single{grid-template-columns:1fr}.req-column{min-width:0;background:#f6f7f8;border-right:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:10px;min-height:180px}.req-column:last-child{border-right:0}.req-column.drag-over{background:#f3ebd1}.req-head{display:flex;align-items:center;gap:7px;padding:0 0 9px;border-bottom:2px solid #c5cbd2}.req-column[data-status="progress"] .req-head{border-color:var(--accent)}.req-column[data-status="done"] .req-head{border-color:#6e9a80}.req-head b{font-size:13px}.req-head small{margin-left:auto}.req-card{background:white;border:1px solid var(--line);border-radius:4px;padding:10px;display:grid;gap:8px;cursor:grab}.req-card:active{cursor:grabbing}.req-card input,.req-card textarea{width:100%;min-width:0;background:white;resize:vertical;font-size:12px;padding:7px 8px}.req-card input{font-weight:600}.req-card textarea{min-height:64px}.req-actions{display:flex;align-items:center;gap:5px;flex-wrap:wrap}.req-actions select{flex:1;min-width:0;font-size:11px;padding:5px}.req-actions button{font-size:12px;padding:4px 8px;color:#8f3030}.req-add{width:100%;text-align:left;background:transparent;border:1px dashed #bfc6ce;font-size:12px;color:var(--muted);margin-top:auto}.req-empty{font-size:12px;color:var(--muted);padding:10px 0}.req-board.single .req-card{cursor:default}.req-board.single .req-card textarea{min-height:80px}@media(max-width:850px){.req-board{grid-template-columns:1fr}.req-column{border-right:0;border-bottom:1px solid var(--line)}.req-column:last-child{border-bottom:0}}
+
+/* Full-width horizontal snap boards with synchronized navigation markers. */
+.req-board,.req-board.single{display:flex;align-items:flex-start;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+.req-board::-webkit-scrollbar{display:none}
+.req-board .req-column{flex:0 0 100%;width:100%;scroll-snap-align:start;scroll-snap-stop:always;border:0;min-height:180px;padding:14px}
+.req-board .req-card textarea{min-height:120px;field-sizing:content;max-height:650px;font-size:13px}
+.req-markers{display:flex;justify-content:center;gap:0;padding:0;background:white}
+.req-markers.top{border-bottom:1px solid var(--line)}.req-markers.bottom{border-top:1px solid var(--line)}
+.req-marker{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:0;background:transparent;color:var(--muted);font-size:12px;padding:8px 4px;white-space:nowrap}
+.req-marker.active{color:var(--ink);font-weight:600;background:#f7f3e7}.req-marker small{font-size:10px}
+.req-board.single{overflow-x:hidden}.req-board.single .req-column{width:100%}
+/* Compact board navigation and collapsible requirement editors. */
+.req-nav-add{flex:0 0 42px;border:0;border-left:1px solid var(--line);border-radius:0;background:white;font-size:21px;padding:0;color:var(--ink)}
+.req-nav-add:hover{background:#f7f3e7}
+.req-card{display:block;padding:0;cursor:default;overflow:hidden}
+.req-card>summary{padding:10px 12px;overflow-wrap:anywhere;cursor:pointer;font-size:13px}
+.req-card>summary small{float:right;margin-left:8px;font-weight:normal}
+.req-card-editor{padding:10px;display:grid;gap:8px}
+.req-card[open]>summary{border-bottom:1px solid var(--line)}
+/* Keep navigation compact and edit titles directly in the open summary. */
+.req-markers{height:min-content}
+.req-marker.active{border:0}
+.req-add{margin-top:0}
+/* Square disclosure control inside the card header. */
+.req-card>summary{display:flex;align-items:center;gap:8px;list-style:none;margin:0;padding:8px 10px}
+.req-card>summary::-webkit-details-marker{display:none}
+.req-card>summary::marker{content:""}
+.req-toggle{display:inline-grid;place-items:center;flex:0 0 28px;width:28px;height:28px;padding:0;border:1px solid var(--line);border-radius:4px;background:#f6f7f8;color:var(--ink);cursor:pointer}
+.req-toggle::before{content:"▸";font-size:14px;line-height:1}
+.req-card[open]>summary .req-toggle::before{content:"▾"}
+.req-card-title{flex:1;min-width:0}
+.req-card>summary input{display:none;flex:1;width:0;min-width:0;vertical-align:middle;cursor:text}
+.req-card[open]>summary input{display:inline-block}
+.req-card[open]>summary .req-card-title{display:none}
+.card{display:grid;gap:10px;border:1px solid var(--line);border-radius:4px;padding:12px}.card+.card{margin-top:8px}
+.req-card{padding:0}.req-card input,.req-card textarea{min-width:0}
+.dev-footer{display:grid;gap:10px}.dev-footer button.primary{width:100%}
+.dev-dialog{background:var(--panel)}.dev-dialog .spread{justify-content:space-between}
+.dev-dialog pre{min-height:80px}.mini-kv{margin:0}.mini-kv dd{margin:0;text-align:right;overflow-wrap:anywhere;min-width:0}
+#status:empty{display:none}#status{margin-top:8px}.error{color:#a12720;font-weight:700}
+:root{--panel:white;--field:#fafbfc}
+@media(max-width:550px){main.standard{padding:14px}.grid,.fields{grid-template-columns:1fr}}
+@media(prefers-color-scheme:dark){
+:root{color-scheme:dark;--bg:#000;--panel:#0b0b0b;--field:#1c1c1c;--line:#393939;--ink:#f4f4f4;--muted:#b1b1b1}
+.dev-panel,.req-card,.req-markers,.req-toggle,.file-symbol,button:not(.primary){background:var(--panel)}
+.req-column,.config-fields :is(input,select,textarea),input,select,textarea{background:var(--field);color:var(--ink);border-color:#666}
+.req-marker.active{background:#332913}.error{color:#ffaaa3}}
+</style></head>
+<body><main id="module" class="standard dev-shell">
+<div class="section-title"><div><small class="eyebrow">WORKSPACE / DEVELOPMENT TOOLS</small><h1>Package development</h1><p class="muted">Prepare a structured development bundle for your AI coding workflow.</p><p id="status" role="status" aria-live="polite"></p></div></div>
+<div class="dev-grid"><div class="dev-main">
+<section class="dev-panel"><div class="dev-head"><span class="num">01</span><div><h2>Package configuration</h2><small>Choose the development scope and manifest.</small></div></div>
+<div class="dev-body config-body"><div class="config-form">
+<div class="config-group"><div class="config-label"><b>Development mode</b><small>Choose how to proceed.</small></div><div class="config-fields">
+<label class="field">Mode<select id="development-mode"><option value="new">Develop new</option><option value="existing">Develop existing</option></select></label>
+<div id="existing" hidden><div class="row"><button id="import" type="button">Import a development ZIP</button><input id="upload" type="file" accept=".zip,application/zip" hidden></div><small id="mode">Choose a ZIP previously exported from this module.</small></div>
+</div></div>
+<div class="config-group"><div class="config-label"><b>Development scope</b><small>Define what you want to build.</small></div><div class="config-fields"><label class="field">Scope<select id="scope"><option value="individual">Individual unit</option><option value="bundle">Bundle</option></select></label>
+<label class="field" data-single>Source type<select id="kind"></select></label><small id="bundle-help" hidden>Multiple independent packages in one bundle.</small></div></div>
+<div class="config-group"><div class="config-label"><b>Package identity</b><small>Manifest metadata.</small></div><div class="config-fields">
+<label class="field">Display name *<input id="name" maxlength="100" placeholder="Customer portal"></label><div class="grid identity-grid" data-single><label class="field">Package ID *<input id="id" maxlength="64" spellcheck="false" placeholder="customer-portal"></label><label class="field">Version *<input id="version" value="0.1.0" maxlength="64"></label></div>
+<label class="field" id="integration-field" hidden>Integration ID<input id="integrationId" maxlength="128" placeholder="ee.company.inventory"></label>
+<label class="field">Description<textarea id="description" maxlength="400" rows="3" placeholder="Describe the package purpose"></textarea></label>
 <div id="bundle" hidden><h2>Child packages</h2><div id="children"></div><button id="add-child" type="button">Add package</button></div>
-</div></details>
-<details open><summary>02 · Development requirements</summary><div class="body">
-<p class="muted">Add separate tasks. Keep finished items in the brief so the next revision preserves them.</p><div id="cards"></div><div><button id="add-card" type="button">Add requirement</button></div>
-</div></details>
-<details><summary>03 · Connections and API notes</summary><div class="body">
-<label>Dependencies, approved actions and API contracts<textarea id="connections" maxlength="10000" rows="5" placeholder="List known packages and paste only documented API paths or response shapes."></textarea></label><p class="muted">Do not include tokens, credentials or customer data. These notes do not grant any access.</p>
-</div></details>
-<section class="output" aria-labelledby="out-title"><h2 id="out-title">Development brief</h2>
-<div class="row"><button class="primary" id="generate" type="button">Generate preview</button><button id="download" type="button" disabled>Download ZIP</button><button id="copy" type="button" disabled>Copy prompt</button></div>
-<label id="file-wrap" class="short" hidden>Preview file<select id="files"></select></label>
-<pre id="preview" tabindex="0" hidden></pre>
-</section>
+</div></div></div></div></section>
+<section class="dev-panel"><div class="dev-head"><span class="num">02</span><div><h2>Connected packages</h2><small>Record actual dependencies and documented API contracts.</small></div></div>
+<div class="dev-body"><label class="field">Connections and API notes<textarea id="connections" maxlength="10000" rows="4" placeholder="List known packages and paste only documented API paths or response shapes."></textarea></label><small>No installed-package inventory is connected. Do not include tokens or credentials.</small></div></section>
+<section class="dev-panel"><div class="dev-head"><span class="num">03</span><div><h2>Development requirements</h2><small>Describe the desired functionality and changes.</small></div></div>
+<div class="dev-body kanban-body"><nav id="boards" class="req-markers top" aria-label="Requirement boards"></nav>
+<div class="req-board single"><div class="req-column"><div id="cards"></div><button id="add-card" type="button" class="req-add">+ Add requirement</button></div></div>
+<nav id="boards-bottom" class="req-markers bottom" aria-label="Requirement boards"></nav></div></section>
+</div>
+<aside class="dev-aside">
+<section class="dev-panel"><div class="dev-head"><div><h2>Development bundle</h2><small>Live export overview</small></div></div><div class="dev-body"><strong id="summary-name">Untitled package</strong><dl class="mini-kv"><dt>Scope</dt><dd id="summary-scope">Individual unit</dd><dt>Source type</dt><dd id="summary-type">Module</dd><dt>Requirements</dt><dd id="summary-count">0</dd></dl></div></section>
+<section class="dev-panel"><div class="dev-head"><div><h2>Generated files</h2><small>Included in the ZIP archive</small></div></div><div class="file-list" id="file-list"></div><div class="dev-body dev-footer">
+<button class="primary" id="download" type="button">Finish &amp; download ZIP</button><small>Files are generated locally. Nothing is sent to an AI service.</small></div></section></aside>
+</div>
+<dialog id="preview-dialog" class="dev-dialog" aria-labelledby="preview-title"><div class="row spread"><strong id="preview-title">File preview</strong><button id="close-preview" type="button">Close</button></div><pre id="preview" tabindex="0"></pre><button id="copy" type="button">Copy content</button></dialog>
 </main><script src="generator.js"></script><script src="app.js"></script></body></html>
