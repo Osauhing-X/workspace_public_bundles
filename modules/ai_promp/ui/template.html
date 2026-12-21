@@ -53,7 +53,7 @@ h1,h2,p{margin:0}.muted,small{color:var(--muted)}
 .req-card>summary input{display:none;flex:1;width:0;min-width:0;vertical-align:middle;cursor:text}
 .req-card[open]>summary input{display:inline-block}
 .req-card[open]>summary .req-card-title{display:none}
-.card{display:grid;gap:10px;border:1px solid var(--line);border-radius:4px;padding:12px}.card+.card{margin-top:8px}
+.source-card{overflow-wrap:anywhere}.source-card input{flex:none}.source-card:has(input:checked){background:color-mix(in srgb,var(--accent) 12%,var(--panel))}.source-group>summary{cursor:pointer}.card{display:grid;gap:10px;border:1px solid var(--line);border-radius:4px;padding:12px}.card+.card{margin-top:8px}
 .req-card{padding:0}.req-card input,.req-card textarea{min-width:0}
 .dev-footer{display:grid;gap:10px}.dev-footer button.primary{width:100%}
 .dev-dialog{background:var(--panel)}.dev-dialog .spread{justify-content:space-between}
@@ -74,7 +74,10 @@ h1,h2,p{margin:0}.muted,small{color:var(--muted)}
 <div class="dev-body config-body"><div class="config-form">
 <div class="config-group"><div class="config-label"><b>Development mode</b><small>Choose how to proceed.</small></div><div class="config-fields">
 <label class="field">Mode<select id="development-mode"><option value="new">Develop new</option><option value="existing">Develop existing</option></select></label>
-<div id="existing" hidden><div class="row"><button id="import" type="button">Import a development ZIP</button><input id="upload" type="file" accept=".zip,application/zip" hidden></div><small id="mode">Choose a ZIP previously exported from this module.</small></div>
+<div id="existing" class="config-fields" hidden>
+<label class="field">Existing development<select id="saved-developments"><option value="">Select a development…</option></select></label>
+<small id="mode" role="status">Saved on this Workspace instance.</small>
+<div class="row"><button id="open-development" type="button" disabled>Open development</button></div></div>
 </div></div>
 <div class="config-group"><div class="config-label"><b>Development scope</b><small>Define what you want to build.</small></div><div class="config-fields"><label class="field">Scope<select id="scope"><option value="individual">Individual unit</option><option value="bundle">Bundle</option></select></label>
 <label class="field" data-single>Source type<select id="kind"></select></label><small id="bundle-help" hidden>Multiple independent packages in one bundle.</small></div></div>
@@ -84,17 +87,24 @@ h1,h2,p{margin:0}.muted,small{color:var(--muted)}
 <label class="field">Description<textarea id="description" maxlength="400" rows="3" placeholder="Describe the package purpose"></textarea></label>
 <div id="bundle" hidden><h2>Child packages</h2><div id="children"></div><button id="add-child" type="button">Add package</button></div>
 </div></div></div></div></section>
-<section class="dev-panel"><div class="dev-head"><span class="num">02</span><div><h2>Connected packages</h2><small>Record actual dependencies and documented API contracts.</small></div></div>
-<div class="dev-body"><label class="field">Connections and API notes<textarea id="connections" maxlength="10000" rows="4" placeholder="List known packages and paste only documented API paths or response shapes."></textarea></label><small>No installed-package inventory is connected. Do not include tokens or credentials.</small></div></section>
+<section class="dev-panel"><div class="dev-head"><span class="num">02</span><div><h2>Connected packages</h2><small>Select the packages your development uses. Known dependencies are included automatically.</small></div></div>
+<div class="dev-body">
+<div class="row"><input id="catalog-search" aria-label="Search packages" placeholder="Search packages…" style="flex:1;min-width:120px"><select id="catalog-kind" aria-label="Filter by package type"><option value="">All types</option></select></div>
+<div id="catalog"></div>
+<div><button id="add-manifests" type="button">Add package manifests</button><input id="manifest-input" type="file" accept=".json,application/json" multiple hidden></div>
+<small>Use real manifest.json files. Only package names, types and dependency IDs are retained.</small>
+<label class="field">Connections and API notes<textarea id="connections" maxlength="10000" rows="4" placeholder="Paste documented API paths or response shapes, without credentials."></textarea></label>
+</div></section>
 <section class="dev-panel"><div class="dev-head"><span class="num">03</span><div><h2>Development requirements</h2><small>Describe the desired functionality and changes.</small></div></div>
 <div class="dev-body kanban-body"><nav id="boards" class="req-markers top" aria-label="Requirement boards"></nav>
 <div class="req-board single"><div class="req-column"><div id="cards"></div><button id="add-card" type="button" class="req-add">+ Add requirement</button></div></div>
 <nav id="boards-bottom" class="req-markers bottom" aria-label="Requirement boards"></nav></div></section>
 </div>
 <aside class="dev-aside">
-<section class="dev-panel"><div class="dev-head"><div><h2>Development bundle</h2><small>Live export overview</small></div></div><div class="dev-body"><strong id="summary-name">Untitled package</strong><dl class="mini-kv"><dt>Scope</dt><dd id="summary-scope">Individual unit</dd><dt>Source type</dt><dd id="summary-type">Module</dd><dt>Requirements</dt><dd id="summary-count">0</dd></dl></div></section>
+<section class="dev-panel"><div class="dev-head"><div><h2>Development bundle</h2><small>Live export overview</small></div></div><div class="dev-body"><strong id="summary-name">Untitled package</strong><dl class="mini-kv"><dt>Scope</dt><dd id="summary-scope">Individual unit</dd><dt>Source type</dt><dd id="summary-type">Module</dd><dt>Requirements</dt><dd id="summary-count">0</dd><dt>Selected packages</dt><dd id="summary-selected">0</dd><dt>Automatic dependencies</dt><dd id="summary-deps">0</dd></dl></div></section>
 <section class="dev-panel"><div class="dev-head"><div><h2>Generated files</h2><small>Included in the ZIP archive</small></div></div><div class="file-list" id="file-list"></div><div class="dev-body dev-footer">
-<button class="primary" id="download" type="button">Finish &amp; download ZIP</button><small>Files are generated locally. Nothing is sent to an AI service.</small></div></section></aside>
+<button id="save-development" type="button">Save development</button><button id="start-new" type="button" hidden>Start a new development</button><button class="primary" id="download" type="button">Finish &amp; download ZIP</button><small>Developments are saved in Workspace. Nothing is sent to an AI service.</small><details><summary>Open an older ZIP</summary><button id="import" type="button">Open ZIP</button><input id="upload" type="file" accept=".zip,application/zip" hidden></details></div></section></aside>
 </div>
 <dialog id="preview-dialog" class="dev-dialog" aria-labelledby="preview-title"><div class="row spread"><strong id="preview-title">File preview</strong><button id="close-preview" type="button">Close</button></div><pre id="preview" tabindex="0"></pre><button id="copy" type="button">Copy content</button></dialog>
+<dialog id="switch-dialog" class="dev-dialog" aria-labelledby="switch-title"><h2 id="switch-title">Open another development?</h2><p>Unsaved changes to this development will be lost.</p><div class="row"><button id="cancel-switch" type="button">Cancel</button><button id="confirm-switch" class="primary" type="button">Discard unsaved changes</button></div></dialog>
 </main><script src="generator.js"></script><script src="app.js"></script></body></html>

@@ -6,11 +6,14 @@ A free, local Workspace **Module** that turns package plans and Kanban-style req
 
 1. Add the `starter` branch to Workspace sources and install **AI Prompt** from Discovery. Open its **AI Prompt** tab.
 2. Choose an individual package or bundle, enter manifest details, and add requirement cards. Optionally add documented dependencies and API contracts without secrets.
-3. Generate and review the preview, copy the prompt, or download the ZIP.
-4. To revise a brief, import a ZIP made with this module. The latest requirement cards are restored and the next export appends a revision.
+3. Add real package manifests in **Connected packages** to search and select dependencies. Dependencies declared as `requires` are included recursively when their manifests are available. Missing dependencies are flagged; API contracts must be supplied from documentation. Installed packages are not scanned automatically.
+4. Save the development, or preview files and choose **Finish & download ZIP**, which also saves a copy in Workspace. In **Develop existing**, choose a saved development to resume its settings, dependencies and requirement cards.
+5. For a ZIP from an earlier version, use **Open an older ZIP** under Generated files. Save it to place it in the development list.
+
+Developments are stored in the installed module’s Workspace state. The local owner account that can already manage this instance can access its saved developments; no third-party service or Connect account is involved. Keep a ZIP as a backup before uninstalling. A ZIP from an earlier version does not appear automatically in the saved list.
 
 The ZIP holds a proposed manifest, prompt/API notes, requirements and folder guidance. A bundle also includes child manifest drafts. This is a development hand-off, not an installable Workspace bundle. It does not modify Core, Connect or any existing package. The current module version does not require Connect.
 
 ## Run tests
 
-From this package root, run `node --test test/generator.test.cjs`. No dependencies are required.
+From this package root, run `node --test`. No dependencies are required.
