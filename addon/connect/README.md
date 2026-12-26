@@ -4,7 +4,15 @@ Public Workspace add-on for linking an installation to an Extaas account.
 
 ## Install
 
-Add https://github.com/Osauhing-X/workspace_public_bundles.git (branch connect) under Library > Source > GitHub. Open Discovery and install Connect. Open Configuration to connect your account. Sign in to Iseteenindus and confirm the displayed code.
+1. In **Library → Source → GitHub**, add the public repository `https://github.com/Osauhing-X/workspace_public_bundles`, branch **starter** (the retired `connect` branch is not available).
+2. Open **Discovery**, install Connect from that verified Osaühing X source, and enable the installed add-on. The standard preinstallation also installs it disabled; no second installation is necessary.
+3. Open its account connection panel, choose **Connect account**, then sign in to [OUX Iseteenindus](https://iseteenindus.oux.ee/et/connect) using the supplied confirmation link. Compare and approve the displayed code. Return to Core and check the connection.
+
+If Core reports account linking disabled, first check that the verified installed add-on is enabled. The installation administrator controls the native Connect service configuration. The issuer must be available; never paste GitHub credentials into Connect.
+
+## Catalogue and package access
+
+The [Workspace package catalogue](https://workspace.oux.ee/connect/library/) provides published previews. These are not a repository connection or an entitlement. Public package sources can be connected in **Library → Source → GitHub** and installed through Discovery. For example, the public `workspace_public_bundles` repository has a `development` branch containing the GitHub add-on. Private sources require their own authorized access; the account-link operation does not grant access to repositories or paid packages.
 
 This package uses the native Workspace UI contract `extaas-connect-account-v1`. It requires Core support for that contract. The Core host compiles the account panel; it does not execute arbitrary Svelte files from packages. The UI source is included in ui/account_link.svelte. Older Core builds can list the manifest but do not provide this package's account panel.
 

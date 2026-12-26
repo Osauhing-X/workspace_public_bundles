@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.3 — 2026-12-25
+
+- Corrected the source branch to `starter` and clarified enabling the verified installed add-on before connecting an account.
+- Linked the current Workspace catalogue and distinguished public previews from repository access and paid entitlements.
+- No account linking, entitlement or repository permissions changed.
+
 ## 1.0.0 — 2026-10-30
 
 - Initial public account-connection integration and native Workspace panel contract.
