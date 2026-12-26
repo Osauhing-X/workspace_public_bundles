@@ -3,11 +3,17 @@
   "id": "extaas-connect-account",
   "integration_id": "io.extaas.connect",
   "kind": "addon",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "name": "Connect",
   "description": "Link this Workspace installation to your Extaas account and manage services in Iseteenindus.",
   "logo": "ui/icon.png",
   "workspace_ui": "extaas-connect-account-v1",
+  "catalogue_preview": {
+    "tier": "premium",
+    "requirement": "Connect Premium",
+    "subscribe": "https://iseteenindus.oux.ee/et/premium",
+    "manage": "https://iseteenindus.oux.ee/et/connect/orders"
+  },
   "homepage": "https://workspace.oux.ee/connect/library/",
   "environment": [],
   "actions": [],
