@@ -7,6 +7,7 @@ export async function manage({payload,fetch}){
  if(!valid(id))return {result:{unavailable:true}};
  if(state.installation&&state.installation!==id)return {result:{mismatch:true}};
  const secret=state.secret;
+ const previous=state.installation===id?state.previousOrders??[]:[];
  const archive=state.installation===id?state.archive??{}:{};
  const hash=value=>createHash('sha256').update(value,'base64').digest('hex');
  const next=value=>({state:value,result:view(value)});
@@ -78,28 +79,45 @@ export async function manage({payload,fetch}){
   const history=value=>({...value,retryAfterMs:Math.max(0,value.checkedAt+invoiceInterval-Date.now())});
   if(cache&&now>=cache.checkedAt&&now-cache.checkedAt<invoiceInterval)return {result:history(cache)};
   let next;
+  const owners={};
   try{
-   const response=await fetch(origin+'/@_account/connect/order',{
-    method:'POST',redirect:'error',signal:AbortSignal.timeout(12000),
-    headers:{authorization:'Bearer '+secret,'content-type':'application/json'},
-    body:JSON.stringify({installationId:id,operation:'invoices'})
-   });
-   if(!response.ok)throw Error('History unavailable');
-   const data=await response.json();
-   if(data.test_mode!==true||!Array.isArray(data.invoices)||data.invoices.length>1005)throw Error('Invalid history');
-   const invoices=data.invoices.map(row=>{
-    if(typeof row?.id!=='string'||!/^in_[a-zA-Z0-9]{1,100}$/.test(row.id)||!Number.isSafeInteger(row.amount)||row.amount<0||!['paid','open','uncollectible'].includes(row.status??'paid')||((row.status??'paid')==='paid'&&!Number.isSafeInteger(row.paidAt))||(row.dueAt!=null&&!Number.isSafeInteger(row.dueAt)))throw Error('Invalid invoice');
-    return {id:row.id,status:row.status??'paid',dueAt:row.dueAt??null,number:typeof row.number==='string'?row.number.slice(0,128):row.id,amount:row.amount,paidAt:row.paidAt,pdf:row.pdf===true};
-   });
-   next={invoices,balanceComplete:data.balanceComplete===true,more:data.more===true,checkedAt:now,updatedAt:now};
+   async function load(secret,index){
+    if(!valid(secret))throw Error('Invalid order');
+    const response=await fetch(origin+'/@_account/connect/order',{
+     method:'POST',redirect:'error',signal:AbortSignal.timeout(12000),
+     headers:{authorization:'Bearer '+secret,'content-type':'application/json'},
+     body:JSON.stringify({installationId:id,operation:'invoices'})
+    });
+    if(!response.ok)throw Error('History unavailable');
+    const data=await response.json();
+    if(data.test_mode!==true||!Array.isArray(data.invoices)||data.invoices.length>1005)throw Error('Invalid history');
+    const invoices=data.invoices.map(row=>{
+     if(typeof row?.id!=='string'||!/^in_[a-zA-Z0-9]{1,100}$/.test(row.id)||!Number.isSafeInteger(row.amount)||row.amount<0||!['paid','open','uncollectible'].includes(row.status??'paid')||((row.status??'paid')==='paid'&&!Number.isSafeInteger(row.paidAt))||(row.dueAt!=null&&!Number.isSafeInteger(row.dueAt)))throw Error('Invalid invoice');
+     if(Object.hasOwn(owners,row.id))throw Error('Duplicate invoice');
+     owners[row.id]=index;
+     return {id:row.id,status:row.status??'paid',dueAt:row.dueAt??null,number:typeof row.number==='string'?row.number.slice(0,128):row.id,amount:row.amount,paidAt:row.paidAt,pdf:row.pdf===true};
+    });
+    return {invoices,complete:data.balanceComplete===true,more:data.more===true};
+   }
+   const orders=[secret,...previous],results=[];
+   for(let i=0;i<orders.length;i+=3){
+    results.push(...await Promise.all(orders.slice(i,i+3).map((key,j)=>load(key,i+j))));
+   }
+   const rows=results.flatMap(r=>r.invoices);
+   const paid=rows.filter(row=>row.status==='paid').sort((a,b)=>b.paidAt-a.paidAt);
+   const invoices=[...rows.filter(row=>row.status!=='paid'),...paid.slice(0,5)];
+   next={invoices,balanceComplete:results.every(r=>r.complete),more:paid.length>5||results.some(r=>r.more),checkedAt:now,updatedAt:now};
   }catch{
    next={invoices:cache?.invoices??[],more:cache?.more??false,checkedAt:now,updatedAt:cache?.updatedAt??null,stale:true};
   }
-  return {state:{...state,invoiceHistory:next},result:history(next)};
+  return {state:{...state,invoiceHistory:next,...(!next.stale?{invoiceOwners:Object.fromEntries(next.invoices.map(row=>[row.id,owners[row.id]]))}:{})},result:history(next)};
  }
+ const owner=body.action==='pdf'?state.invoiceOwners?.[body.invoiceId]:0;
+ const grant=owner?previous[owner-1]:secret;
+ if(!valid(grant))throw Error('Unknown order');
  const response=await fetch(origin+'/@_account/connect/order',{
   method:'POST',redirect:'error',signal:AbortSignal.timeout(12000),
-  headers:{authorization:'Bearer '+(checking?state.pendingSecret:secret),'content-type':'application/json'},
+  headers:{authorization:'Bearer '+(checking?state.pendingSecret:grant),'content-type':'application/json'},
   body:JSON.stringify({installationId:id,operation:billing?body.action:cancel?'cancel':'status',...(body.action==='pdf'?{invoiceId:body.invoiceId}:{}),...(cancel?{confirmed:true,expectedServiceId:body.serviceId}:{})})
  });
  if(!response.ok){
@@ -116,7 +134,7 @@ export async function manage({payload,fetch}){
  if(test_mode!==true||typeof active!=='boolean'||typeof canCancel!=='boolean')throw Error('Invalid order status');
  const ended=canReorder===true&&!active&&!canCancel&&mode==='inactive';
  if(reorder&&!ended)throw Error('Order has not ended');
- return next({installation:id,archive,...(!checking&&state.invoiceHistory?{invoiceHistory:state.invoiceHistory}:{}),secret:checking?state.pendingSecret:secret,
+ return next({installation:id,archive,previousOrders:checking?[secret,...previous]:previous,invoiceOwners:checking?{}:state.invoiceOwners??{},...(!checking&&state.invoiceHistory?{invoiceHistory:state.invoiceHistory}:{}),secret:checking?state.pendingSecret:secret,
   ...(reorder?{pendingSecret:randomBytes(32).toString('base64url')}:{}),
   subscription:{active,mode,meter,prepaidUntil,canCancel,serviceId,cancellation,canReorder:ended},updated:Date.now()});
 }

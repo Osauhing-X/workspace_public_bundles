@@ -82,6 +82,7 @@ test('renewal checks expiry and keeps the previous invoice grant until approval'
  approved=true;
  assert.equal((await run('refresh')).subscription.active,true);
  assert.equal(state.secret,fresh);
+ assert.deepEqual(state.previousOrders,[old]);
  assert.equal(state.pendingSecret,undefined);
  assert.equal(state.invoiceHistory,undefined);
 });
@@ -157,4 +158,38 @@ test('direct checkout keeps credentials on the server and only opens hosted Stri
  assert.ok(!JSON.stringify(result.state).includes(target));
  target='https://checkout.stripe.com.example.invalid/test';
  await assert.rejects(run(body));
+});
+
+test('renewal combines five latest payments and outstanding invoices across grants without exposing order credentials',async()=>{
+ const id='A'.repeat(43),old='O'.repeat(43),secret='S'.repeat(43);
+ let state={secret,previousOrders:[old],installation:id,subscription:{}},calls=0,offline=false;
+ const run=async body=>{
+  const out=await manage({payload:{operation:'write',installation_id:id,state,body},fetch:async(url,request)=>{
+   calls++;
+   const prior=request.headers.authorization==='Bearer '+old;
+   if(prior&&offline)return new Response(null,{status:503});
+   const {operation}=JSON.parse(request.body);
+   if(operation==='pdf'){
+    assert.ok(prior);
+    return Response.json({test_mode:true,id:'in_due',base64:'JVBERi0='});
+   }
+   const invoices=Array.from({length:5},(_,i)=>({id:'in_'+(prior?'old':'new')+i,amount:300,paidAt:100-i*2-(prior?1:0)}));
+   if(prior)invoices.push({id:'in_due',amount:500,status:'open',pdf:true});
+   return Response.json({test_mode:true,invoices,balanceComplete:true});
+  }});
+  state=out.state??state;
+  for(const key of [old,secret])assert.ok(!JSON.stringify(out.result).includes(key));
+  return out.result;
+ };
+ const history=await run({action:'invoices'});
+ assert.deepEqual(history.invoices.map(row=>row.id),['in_due','in_new0','in_old0','in_new1','in_old1','in_new2']);
+ assert.ok(history.more&&history.balanceComplete);
+ await run({action:'invoices'});
+ assert.equal(calls,2);
+ assert.equal((await run({action:'pdf',invoiceId:'in_due'})).base64,'JVBERi0=');
+ offline=true;state.invoiceHistory.checkedAt=0;
+ const stale=await run({action:'invoices'});
+ assert.ok(stale.stale&&!stale.balanceComplete);
+ assert.deepEqual(stale.invoices,history.invoices);
+ assert.equal(state.invoiceOwners.in_due,1);
 });
