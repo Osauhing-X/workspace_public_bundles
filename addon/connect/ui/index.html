@@ -104,34 +104,54 @@ async function sync(){
  const status=$('archive'),payments=$('payments');
  status.textContent='Checking paid invoices…';
  try{
-  const {invoices,more}=await rpc({action:'invoices'});
-  payments.replaceChildren();
-  if(!invoices.length){status.textContent='No paid invoices yet.';return}
   const directory='invoices';
   let saved=0,files=new Set(),available=true;
   try{
    const root=await file({operation:'list',path:''});
    if(!root.result.some(row=>row.name===directory))await file({operation:'mkdir',path:directory});
-   files=new Set((await file({operation:'list',path:directory})).result.map(row=>row.name));
+   files=new Set((await file({operation:'list',path:directory})).result.filter(row=>!row.directory&&/^in_[a-zA-Z0-9]{1,100}\.pdf$/.test(row.name)).map(row=>row.name));
   }catch{available=false}
+  const local=new Map();
+  function enable(button,path){
+   button.disabled=false;button.textContent='Download PDF ↓';
+   button.setAttribute('aria-label','Download PDF '+path.split('/').pop());
+   button.onclick=()=>download(path).catch(()=>status.textContent='Cannot read this PDF. Refresh or open Iseteenindus.');
+  }
+  if(available){
+   payments.replaceChildren();
+   for(const name of files){
+    const row=document.createElement('div'),label=document.createElement('div'),source=document.createElement('small'),button=document.createElement('button');
+    row.className='bill';label.textContent=name;source.textContent='Local copy';
+    enable(button,directory+'/'+name);
+    row.append(label,source,button);payments.append(row);local.set(name,row);
+   }
+  }
+  const {invoices,more}=await rpc({action:'invoices'});
+  if(!Array.isArray(invoices))throw Error('History unavailable');
+  if(!available)payments.replaceChildren();
+  const seen=new Set();
   for(const bill of invoices){
-   if(!/^in_[a-zA-Z0-9]{1,100}$/.test(bill.id))continue;
+   if(typeof bill?.id!=='string'||!/^in_[a-zA-Z0-9]{1,100}$/.test(bill.id)||seen.has(bill.id))continue;
+   seen.add(bill.id);
    const name=bill.id+'.pdf',path=directory+'/'+name;
    const row=document.createElement('div'),label=document.createElement('div'),time=document.createElement('small'),amount=document.createElement('strong'),button=document.createElement('button');
    row.className='bill';label.textContent=bill.number;time.textContent=date(bill.paidAt);label.append(time);
    amount.textContent=price(bill.amount);button.disabled=true;button.textContent='Saving…';
-   row.append(label,amount,button);payments.append(row);
+   row.append(label,amount,button);
+   local.get(name)?.remove();local.delete(name);
+   payments.insertBefore(row,local.values().next().value??null);
    try{
     if(!files.has(name)){
      if(!available||!bill.pdf)throw Error('Unavailable');
      const {base64}=await rpc({action:'pdf',invoiceId:bill.id});
      await file({operation:'write',path,base64,createOnly:true});
     }
-    saved++;button.disabled=false;button.textContent='Download PDF ↓';
-    button.onclick=()=>download(path).catch(()=>status.textContent='Cannot read this PDF. Refresh or open Iseteenindus.');
+    saved++;enable(button,path);
    }catch{button.textContent='PDF not saved'}
   }
-  status.textContent=saved+' of '+invoices.length+' saved in data/invoices/.'+(more?' Older invoices are available in Iseteenindus.':'');
+  if(!seen.size&&!local.size){status.textContent=available?'No paid invoices yet.':'Local archive unavailable.';return}
+  status.textContent=(saved+local.size)+' of '+(seen.size+local.size)+' saved in data/invoices/.'+
+    (more?' Older invoices are available in Iseteenindus.':'');
  }catch{status.textContent='Could not refresh invoices. Saved PDFs remain in data/invoices/.'}
  finally{syncing=false}
 }
@@ -139,7 +159,7 @@ function request(action){
  if(waiting)return;
  const id=++sequence;
  waiting={id,action,timer:setTimeout(()=>done(null),30000)};
- document.querySelectorAll('button').forEach(b=>b.disabled=true);
+ document.querySelectorAll('button:not(.bill button)').forEach(b=>b.disabled=true);
  parent.postMessage({type:'workspace:request',id,method:action?'POST':'GET',body:action?{action,...(action==='cancel'?{confirmed:true,serviceId:current.subscription.serviceId}:{})}:undefined},'*');
 }
 // An opaque frame cannot inspect the payment window. Only the server
@@ -165,7 +185,7 @@ function done(data){
   clearTimeout(returnTimer);
   returnTimer=setTimeout(checkReturn,Math.min(30000,4000*2**Math.min(attempt++,3)));
  }
- document.querySelectorAll('button').forEach(b=>b.disabled=false);
+ document.querySelectorAll('button:not(.bill button)').forEach(b=>b.disabled=false);
  if(!data){$('notice').textContent='Could not confirm the result. Refresh to check your subscription.';$('refresh').hidden=false;return}
  if(!data.unavailable&&!data.mismatch&&!data.checkout)return request('prepare');
  render(data);

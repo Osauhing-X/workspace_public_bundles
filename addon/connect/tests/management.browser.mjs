@@ -61,6 +61,25 @@ try{
  assert.equal(fs.readFileSync(saved,'utf8'),'%PDF-1.7\n%%EOF');
  const download=page.waitForEvent('download');await f.getByText('Download PDF',{exact:false}).click();
  assert.equal((await download).suggestedFilename(),'in_ABC.pdf');
+ const archive=resolve(saved,'..');
+ fs.writeFileSync(resolve(archive,'in_OLDER.pdf'),'%PDF-1.7\n%%EOF');
+ fs.writeFileSync(resolve(archive,'private.txt'),'hidden');
+ const unavailable=route=>{
+  const req=route.request();
+  return req.method()==='POST'&&req.postDataJSON()?.action==='invoices'?route.fulfill({json:{unavailable:true}}):route.continue();
+ };
+ await page.route('**/api/CRUD*',unavailable);
+ await page.reload();
+ await f.getByText('Could not refresh invoices.',{exact:false}).waitFor();
+ assert.equal(await f.locator('.bill').count(),2);
+ const offline=page.waitForEvent('download');
+ await f.locator('.bill').filter({hasText:'in_ABC.pdf'}).getByRole('button').click();
+ assert.equal((await offline).suggestedFilename(),'in_ABC.pdf');
+ await page.unroute('**/api/CRUD*',unavailable);
+ await page.reload();
+ await f.getByText('2 of 2 saved',{exact:false}).waitFor();
+ assert.equal(await f.locator('.bill').count(),2);
+ assert.match(await f.locator('.bill').first().innerText(),/TEST-2026-01/);
  await f.locator('#cancel').click();
  await f.locator('#keep').click();
  assert.ok(await f.locator('#confirm').isHidden());
