@@ -3,7 +3,7 @@
   "id": "extaas-connect-account",
   "integration_id": "io.extaas.connect",
   "kind": "addon",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "name": "Connect",
   "description": "Manage Connect Premium, review current usage and access invoices for this Workspace.",
   "logo": "ui/icon.png",
@@ -25,6 +25,7 @@
     "document": "ui/index.html",
     "content_width": 1040,
     "installation_reference": true,
+    "catalogue_delivery": true,
     "file_access": true,
     "data": {
       "entry": "api/manage.mjs",

@@ -28,3 +28,20 @@ test('management secret stays server-side, cancellation requires the current ser
  await assert.rejects(run({action:'cancel',confirmed:true,serviceId:'sub_T'}));
  assert.deepEqual(calls.map(c=>c.operation),['status','cancel']);
 });
+
+test('only host operations can prepare an installation-specific archive request',async()=>{
+ const id='A'.repeat(43),secret='S'.repeat(43);
+ const run=(operation,body={},fetch=async()=>Response.json({test_mode:true,packages:['fixture']}))=>
+  manage({payload:{operation,body,state:{installation:id,secret},installation_id:id},fetch});
+ const body={action:'catalogue-archive',operation:'catalogue-archive',packageId:'fixture',endpoint:'https://example.invalid'};
+ await assert.rejects(run('write',body));
+ assert.ok(!JSON.stringify(await run('read',body)).includes(secret));
+ assert.deepEqual((await run('catalogue-list')).result,{packages:['fixture']});
+ assert.deepEqual((await run('catalogue-list',{},async()=>new Response(null,{status:403}))).result,{packages:[]});
+ await assert.rejects(run('catalogue-list',{},async()=>Response.json({test_mode:true,packages:['../private']})));
+ await assert.rejects(run('catalogue-archive',{packageId:'../private'}));
+ const {result}=await run('catalogue-archive',body);
+ assert.equal(result.endpoint,'https://iseteenindus.oux.ee/@_account/connect/order');
+ assert.equal(result.headers.authorization,'Bearer '+secret);
+ assert.deepEqual(JSON.parse(result.body),{installationId:id,operation:'archive',packageId:'fixture'});
+});

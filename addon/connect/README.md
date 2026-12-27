@@ -10,3 +10,9 @@ Use the verified Osaühing X public bundle in Workspace. This preview requires C
 Only paid invoices for this order are eligible. The latest 100 are checked when refreshing. PDFs up to 512 KiB are archived under the installed add-on’s `data/invoices/` directory. Failed or oversized downloads stay available through Iseteenindus.
 
 The verified email account can also manage orders in [Iseteenindus](https://iseteenindus.oux.ee/@/connect). Do not share the package state or copy it to a different installation. Discovery and package installation are separate operations.
+
+## Test package delivery
+
+Use only an isolated test Core with a trusted test issuer. The host must support catalogue delivery and explicitly pin CORE_CATALOGUE_TEST_ENDPOINT to https://iseteenindus.oux.ee/@_account/connect/order. Leave it unset outside testing. The issuer must have test billing and a pinned archive release configured. Only test-mode responses are accepted.
+
+After approving a paid test order, open Packages, expand the matching Premium card and choose Install. Review the release ID and version before confirming. A fresh authorization and archive validation precede installation. Review the disabled package and its permissions before enabling it. Hiding previews in Package settings does not revoke a subscription or uninstall packages.

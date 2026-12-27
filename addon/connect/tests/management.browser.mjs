@@ -10,9 +10,11 @@ import fs from 'node:fs';
 import {resolve} from 'node:path';
 import assert from 'node:assert/strict';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
+process.env.NODE_OPTIONS='--import='+new URL('./catalogue-fixture.mjs',import.meta.url).href;
+process.env.CORE_CATALOGUE_TEST_ENDPOINT='https://iseteenindus.oux.ee/@_account/connect/order';
 const fixture=await workMailRuntime(),browser=await chromium.launch();
 try{
- const path=resolve(process.env.CORE_DATA_PATH,'test-addon');fs.cpSync(fileURLToPath(new URL('../',import.meta.url)),path,{recursive:true});fs.writeFileSync(path+'/api/fixture.mjs',`import {manage as handler} from './manage.mjs';export const manage=ctx=>handler({...ctx,fetch:async(url,request)=>{const {operation}=JSON.parse(request.body);return Response.json({test_mode:true,...(operation==='pdf'?{base64:Buffer.from('%PDF-1.7\\n%%EOF').toString('base64'),id:'in_ABC'}:operation==='invoices'?{invoices:[{id:'in_ABC',number:'TEST-2026-01',pdf:true,amount:300,paidAt:1700000000}]}:{serviceId:'sub_X',active:true,canCancel:operation!=='cancel',cancellation:operation==='cancel'?'requested':null,mode:'recurring',meter:{amount:600,completed:6,accepted:6,start:1700000000,end:1703000000}})})}});`);const manifest=JSON.parse(fs.readFileSync(path+'/manifest.json'));
+ const path=resolve(process.env.CORE_DATA_PATH,'test-addon');fs.cpSync(fileURLToPath(new URL('../',import.meta.url)),path,{recursive:true});fs.writeFileSync(path+'/api/fixture.mjs',`import {manage as handler} from './manage.mjs';export const manage=ctx=>handler({...ctx,fetch:async(url,request)=>{const {operation}=JSON.parse(request.body);return Response.json({test_mode:true,...(operation==='packages'?{packages:['fixture']}:operation==='pdf'?{base64:Buffer.from('%PDF-1.7\\n%%EOF').toString('base64'),id:'in_ABC'}:operation==='invoices'?{invoices:[{id:'in_ABC',number:'TEST-2026-01',pdf:true,amount:300,paidAt:1700000000}]}:{serviceId:'sub_X',active:true,canCancel:operation!=='cancel',cancellation:operation==='cancel'?'requested':null,mode:'recurring',meter:{amount:600,completed:6,accepted:6,start:1700000000,end:1703000000}})})}});`);const manifest=JSON.parse(fs.readFileSync(path+'/manifest.json'));
  manifest.ui.data.entry='api/fixture.mjs';const registry=readExtensionRegistry();
  registry.installed.push({instance_id:'connect-test',manifest,installed_path:path,enabled:true,runtime_status:'ready',source:{type:'github',verified_owner:'osauhing-x',repository:'https://github.com/Osauhing-X/workspace_public_bundles',branch:'dev/connect-management',path:'addon/connect'}});
  saveExtensionRegistry(registry);
@@ -70,6 +72,31 @@ try{
   assert.ok(await f.locator('body').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   if(process.env.UI_CAPTURE)await f.locator('main').screenshot({path:process.env.UI_CAPTURE+'/connect-billing-'+width+'.png'});
  }
+ await page.route('**/api/connect-library/catalogue',route=>route.fulfill({json:[{id:'fixture',kind:'module',version:'1.0.0',name:'Fixture',tier:'premium',description:'Synthetic module'}]}));
+ await page.setViewportSize({width:Number(process.env.RELEASE_WIDTH||1920),height:820});
+ await page.mouse.move(1600,500);
+ await page.goto(fixture.origin+'/library/package');
+ const closeSidebar=page.locator('#workspace-side-shell .sidebar-close');
+ await page.getByText("Synthetic module",{exact:true}).waitFor();
+ if(await closeSidebar.isVisible())await closeSidebar.click();
+ await page.getByText('Synthetic module',{exact:true}).click();
+ await page.getByRole('button',{name:'Install',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:/Install Fixture/});
+ await dialog.waitFor();
+ assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth));
+ await page.getByRole('button',{name:'Install release'}).click();
+ await page.getByRole('dialog').waitFor({state:'hidden',timeout:15000});
+ const installed=readExtensionRegistry().installed.filter(i=>i.manifest.id==='fixture');
+ assert.equal(installed.length,1);
+ assert.equal(installed[0].enabled,false);
+ assert.equal(installed[0].source.storage_id,'release-connect-test');
+ await page.reload();
+ await page.locator('.card-disclosure').first().waitFor();
+ const summary=page.locator('.card-disclosure').first();
+ if(await closeSidebar.isVisible())await closeSidebar.click();
+ if(!await summary.evaluate(el=>el.open))await summary.locator('summary').first().click();
+ await page.getByRole('link',{name:'View',exact:true}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Install',exact:true}).count(),0);
  console.log('checkout, embedded admin view, reload and widths PASS');
- }catch(e){console.log((await page.locator('body').innerText()).slice(0,210));for(const frame of page.frames().slice(1))console.log((await frame.locator('body').innerText()).slice(0,180));throw e;}
+ }catch(e){console.log((await page.locator('body').innerText()).slice(-680));for(const frame of page.frames().slice(1))console.log((await frame.locator('body').innerText()).slice(0,180));throw e;}
 }finally{await browser.close();await fixture.stop()}

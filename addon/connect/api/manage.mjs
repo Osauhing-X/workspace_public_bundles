@@ -12,6 +12,25 @@ export async function manage({payload,fetch}){
   return {installation:id.slice(-8),subscription:value.subscription??null,updated:value.updated??null,
    reference:challenge?.slice(0,12),checkout:challenge?origin+'/et/premium?installation_id='+id+'&request='+challenge:null};
  }
+ // These operations are selected by the host, never by the iframe's body.action.
+ if(operation==='catalogue-list'||operation==='catalogue-archive'){
+  if(!valid(secret)||state.installation!==id)return {result:{packages:[]}};
+  const endpoint=origin+'/@_account/connect/order';
+  const headers={authorization:'Bearer '+secret,'content-type':'application/json'};
+  const packageId=body?.packageId;
+  const validId=value=>typeof value==='string'&&/^[a-z0-9][a-z0-9._-]{0,79}$/.test(value);
+  if(operation==='catalogue-archive'){
+   if(!validId(packageId))throw Error('Invalid package');
+   return {result:{endpoint,headers,body:JSON.stringify({installationId:id,operation:'archive',packageId}),mode:'test'}};
+  }
+  const response=await fetch(endpoint,{method:'POST',headers,redirect:'error',signal:AbortSignal.timeout(12000),
+   body:JSON.stringify({installationId:id,operation:'packages'})});
+  if(response.status===403)return {result:{packages:[]}};
+  if(!response.ok)throw Error('Catalogue unavailable');
+  const data=await response.json();
+  if(data.test_mode!==true||!Array.isArray(data.packages)||data.packages.length>100||!data.packages.every(validId))throw Error('Invalid catalogue');
+  return {result:{packages:[...new Set(data.packages)]}};
+ }
  if(operation==='read')return {result:view(state)};
  if(operation!=='write')throw Error('Unsupported request');
  if(body.action==='prepare'&&!secret)return next({installation:id,secret:randomBytes(32).toString('base64url')});
