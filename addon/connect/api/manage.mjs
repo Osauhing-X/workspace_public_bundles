@@ -1,4 +1,5 @@
 import {createHash,randomBytes} from 'node:crypto';
+const invoiceInterval=12*60*60*1000;
 const origin='https://iseteenindus.oux.ee';
 const valid=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{43}$/.test(value);
 export async function manage({payload,fetch}){
@@ -51,6 +52,31 @@ export async function manage({payload,fetch}){
  const billing=['invoices','pdf'].includes(body.action);
  if(billing&&!state.subscription)throw Error('Refresh first');
  if(body.action==='pdf'&&!/^in_[a-zA-Z0-9]{1,100}$/.test(body.invoiceId))throw Error('Invalid invoice');
+ if(body.action==='invoices'){
+  if(state.installation!==id)throw Error('Missing installation');
+  const now=Date.now(),cache=state.invoiceHistory;
+  const history=value=>({...value,retryAfterMs:Math.max(0,value.checkedAt+invoiceInterval-Date.now())});
+  if(cache&&now>=cache.checkedAt&&now-cache.checkedAt<invoiceInterval)return {result:history(cache)};
+  let next;
+  try{
+   const response=await fetch(origin+'/@_account/connect/order',{
+    method:'POST',redirect:'error',signal:AbortSignal.timeout(12000),
+    headers:{authorization:'Bearer '+secret,'content-type':'application/json'},
+    body:JSON.stringify({installationId:id,operation:'invoices'})
+   });
+   if(!response.ok)throw Error('History unavailable');
+   const data=await response.json();
+   if(data.test_mode!==true||!Array.isArray(data.invoices)||data.invoices.length>1005)throw Error('Invalid history');
+   const invoices=data.invoices.map(row=>{
+    if(typeof row?.id!=='string'||!/^in_[a-zA-Z0-9]{1,100}$/.test(row.id)||!Number.isSafeInteger(row.amount)||row.amount<0||!['paid','open','uncollectible'].includes(row.status??'paid')||((row.status??'paid')==='paid'&&!Number.isSafeInteger(row.paidAt))||(row.dueAt!=null&&!Number.isSafeInteger(row.dueAt)))throw Error('Invalid invoice');
+    return {id:row.id,status:row.status??'paid',dueAt:row.dueAt??null,number:typeof row.number==='string'?row.number.slice(0,128):row.id,amount:row.amount,paidAt:row.paidAt,pdf:row.pdf===true};
+   });
+   next={invoices,balanceComplete:data.balanceComplete===true,more:data.more===true,checkedAt:now,updatedAt:now};
+  }catch{
+   next={invoices:cache?.invoices??[],more:cache?.more??false,checkedAt:now,updatedAt:cache?.updatedAt??null,stale:true};
+  }
+  return {state:{...state,invoiceHistory:next},result:history(next)};
+ }
  const response=await fetch(origin+'/@_account/connect/order',{
   method:'POST',redirect:'error',signal:AbortSignal.timeout(12000),
   headers:{authorization:'Bearer '+(checking?state.pendingSecret:secret),'content-type':'application/json'},
@@ -60,21 +86,17 @@ export async function manage({payload,fetch}){
   if(response.status===403&&(checking||!state.subscription)&&!cancel)return {result:{...view(state),pending:true}};
   throw Error('Could not verify the order');
  }
- if(billing){
+ if(body.action==='pdf'){
   const result=await response.json();
   if(result.test_mode!==true)throw Error('Invalid environment');
-  if(body.action==='pdf'){
-   if(result.id!==body.invoiceId||typeof result.base64!=='string'||result.base64.length>699052||!result.base64.startsWith('JVBERi0'))throw Error('Invalid PDF');
-   return {state:{...state,archive:{...archive,[result.id]:hash(result.base64)}},result:{base64:result.base64}};
-  }
-  if(!Array.isArray(result.invoices)||result.invoices.length>100)throw Error('Invalid history');
-  return {result:{invoices:result.invoices,more:result.more===true}};
+  if(result.id!==body.invoiceId||typeof result.base64!=='string'||result.base64.length>699052||!result.base64.startsWith('JVBERi0'))throw Error('Invalid PDF');
+  return {state:{...state,archive:{...archive,[result.id]:hash(result.base64)}},result:{base64:result.base64}};
  }
  const {test_mode,active,mode,meter,prepaidUntil,canCancel,serviceId,cancellation,canReorder}=await response.json();
  if(test_mode!==true||typeof active!=='boolean'||typeof canCancel!=='boolean')throw Error('Invalid order status');
  const ended=canReorder===true&&!active&&!canCancel&&mode==='inactive';
  if(reorder&&!ended)throw Error('Order has not ended');
- return next({installation:id,archive,secret:checking?state.pendingSecret:secret,
+ return next({installation:id,archive,...(!checking&&state.invoiceHistory?{invoiceHistory:state.invoiceHistory}:{}),secret:checking?state.pendingSecret:secret,
   ...(reorder?{pendingSecret:randomBytes(32).toString('base64url')}:{}),
   subscription:{active,mode,meter,prepaidUntil,canCancel,serviceId,cancellation,canReorder:ended},updated:Date.now()});
 }

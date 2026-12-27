@@ -54,7 +54,7 @@ test('renewal checks expiry and keeps the previous invoice grant until approval'
   const original=request.headers.authorization==='Bearer '+old;
   if(operation==='invoices'){
    assert.ok(original);
-   return Response.json({test_mode:true,invoices:[{id:'in_1'}]});
+   return Response.json({test_mode:true,invoices:[{id:'in_1',amount:300,paidAt:1700000000}]});
   }
   if(!original){
    assert.equal(request.headers.authorization,'Bearer '+state.pendingSecret);
@@ -83,6 +83,7 @@ test('renewal checks expiry and keeps the previous invoice grant until approval'
  assert.equal((await run('refresh')).subscription.active,true);
  assert.equal(state.secret,fresh);
  assert.equal(state.pendingSecret,undefined);
+ assert.equal(state.invoiceHistory,undefined);
 });
 
 test('local PDF requires a matching installation, provider invoice ID and file content',async()=>{
@@ -100,4 +101,40 @@ test('local PDF requires a matching installation, provider invoice ID and file c
  assert.equal((await run({...local,invoiceId:'in_OTHER'})).verified,false);
  assert.equal((await run({...local,base64:'JVBERi0xLjU='})).verified,false);
  assert.deepEqual(await run(local,'C'.repeat(43)),{mismatch:true});
+});
+
+test('paid invoice history survives refresh and keeps a twelve hour server-side interval even after outages',async t=>{
+ let now=1800000000000;
+ t.mock.method(Date,'now',()=>now);
+ const installation='I'.repeat(43),interval=12*3600*1000;
+ let state={secret:'S'.repeat(43),installation,subscription:{}},calls=0;
+ const fetch=async(_,req)=>{
+  const {operation}=JSON.parse(req.body);
+  if(operation==='status')return Response.json({test_mode:true,active:true,canCancel:false});
+  assert.equal(operation,'invoices');
+  calls++;
+  if(calls===2)throw Error('offline');
+  return Response.json({test_mode:true,invoices:[{id:'in_'+calls,number:'T',amount:300,paidAt:1700000000,pdf:true,private:'omit'}]});
+ };
+ async function run(action='invoices'){
+  const output=await manage({payload:{installation_id:installation,operation:'write',state:structuredClone(state),body:{action}},fetch});
+  if(output.state)state=output.state;
+  return output.result;
+ }
+ const first=await run();
+ assert.equal(first.retryAfterMs,interval);
+ assert.equal(first.invoices[0].private,undefined);
+ await run('refresh');
+ now+=interval-1;
+ assert.equal((await run()).retryAfterMs,1);
+ assert.equal(calls,1);
+ now++;
+ const stale=await run();
+ assert.equal(stale.stale,true);
+ assert.deepEqual(stale.invoices,first.invoices);
+ assert.equal(stale.updatedAt,first.updatedAt);
+ await run();assert.equal(calls,2);
+ now+=interval;
+ assert.equal((await run()).invoices[0].id,'in_3');
+ assert.equal(calls,3);
 });
