@@ -170,6 +170,10 @@ try{
  assert.equal(installed[0].source.storage_id,'release-connect-test');
  await page.reload();
  await page.locator('.card-disclosure').first().waitFor();
+ await page.locator('.card-disclosure').getByText('Premium',{exact:true}).waitFor();
+ assert.equal(await page.getByText('Example module',{exact:true}).count(),1);
+ assert.equal(await page.getByText('Synthetic module',{exact:true}).count(),0);
+ assert.equal(await page.locator('.card-disclosure').count(),1);
  const summary=page.locator('.card-disclosure').first();
  if(await closeSidebar.isVisible())await closeSidebar.evaluate(el=>{if(el.checkVisibility())el.click()});
  if(!await summary.evaluate(el=>el.open))await summary.locator('summary').first().click();
