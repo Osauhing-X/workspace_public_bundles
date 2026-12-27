@@ -66,7 +66,7 @@ export async function manage({payload,fetch}){
  }
  if(body.action==='verify-local'){
   const {invoiceId,base64}=body;
-  return {result:{verified:typeof invoiceId==='string'&&/^in_[a-zA-Z0-9]{1,100}$/.test(invoiceId)&&
+  return {result:{verified:typeof invoiceId==='string'&&/^in_[a-zA-Z0-9]{1,100}(?:[.](?:paid|unpaid))?$/.test(invoiceId)&&
    typeof base64==='string'&&base64.length<=699052&&archive[invoiceId]===hash(base64)}};
  }
  if(!valid(secret)||!['refresh','cancel','invoices','pdf','reorder'].includes(body.action))throw Error('Unsupported action');
@@ -133,7 +133,11 @@ export async function manage({payload,fetch}){
   const result=await response.json();
   if(result.test_mode!==true)throw Error('Invalid environment');
   if(result.id!==body.invoiceId||typeof result.base64!=='string'||result.base64.length>699052||!result.base64.startsWith('JVBERi0'))throw Error('Invalid PDF');
-  return {state:{...state,archive:{...archive,[result.id]:hash(result.base64)}},result:{base64:result.base64}};
+  const bill=state.invoiceHistory?.invoices?.find(row=>row.id===result.id);
+  const key=bill?result.id+(bill.status==='paid'?'.paid':'.unpaid'):result.id;
+  const digest=hash(result.base64);
+  if(archive[key]&&archive[key]!==digest)throw Error('Archived PDF differs');
+  return {state:{...state,archive:{...archive,[key]:digest}},result:{base64:result.base64,key}};
  }
  const {test_mode,active,mode,meter,prepaidUntil,canCancel,serviceId,cancellation,canReorder}=await response.json();
  if(test_mode!==true||typeof active!=='boolean'||typeof canCancel!=='boolean')throw Error('Invalid order status');

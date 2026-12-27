@@ -164,7 +164,7 @@ async function sync(){
   try{
    const root=await file({operation:'list',path:''});
    folder=root.result.some(row=>row.name===directory&&row.directory);
-   if(folder)files=new Set((await file({operation:'list',path:directory})).result.filter(row=>!row.directory&&/^in_[a-zA-Z0-9]{1,100}\.pdf$/.test(row.name)).map(row=>row.name));
+   if(folder)files=new Set((await file({operation:'list',path:directory})).result.filter(row=>!row.directory&&/^in_[a-zA-Z0-9]{1,100}(?:[.](?:paid|unpaid))?\.pdf$/.test(row.name)).map(row=>row.name));
   }catch{available=false}
   const local=new Map();
   function enable(button,path){
@@ -178,7 +178,7 @@ async function sync(){
    for(const name of files){
     if(!known.has(name.slice(0,-4)))continue;
     const row=document.createElement('div'),label=document.createElement('div'),source=document.createElement('small'),button=document.createElement('button');
-    row.className='bill';label.textContent=name;source.textContent='Local copy';
+    row.className='bill';label.textContent=name;source.textContent=name.endsWith('.unpaid.pdf')?'Saved before payment':name.endsWith('.paid.pdf')?'Saved after payment':'Earlier local copy';
     enable(button,directory+'/'+name);
     row.append(label,source,button);payments.append(row);local.set(name,row);
    }
@@ -207,7 +207,8 @@ async function sync(){
   for(const bill of invoices){
    if(typeof bill?.id!=='string'||!/^in_[a-zA-Z0-9]{1,100}$/.test(bill.id)||seen.has(bill.id))continue;
    seen.add(bill.id);
-   const name=bill.id+'.pdf',path=directory+'/'+name;
+   const key=bill.id+(bill.status==='paid'?'.paid':'.unpaid');
+   const name=key+'.pdf',path=directory+'/'+name;
    const row=document.createElement('div'),label=document.createElement('div'),time=document.createElement('small'),amount=document.createElement('strong'),button=document.createElement('button');
    row.className='bill';label.textContent=bill.number;const paid=bill.status==='paid';
    row.dataset.state=paid?'paid':overdue(bill)?'overdue':'due';
@@ -217,7 +218,7 @@ async function sync(){
    row.append(label,amount,button);
    local.get(name)?.remove();local.delete(name);
    payments.insertBefore(row,local.values().next().value??null);
-   if(files.has(name)&&current.savedInvoices?.includes(bill.id)){
+   if(files.has(name)&&current.savedInvoices?.includes(key)){
     saved++;enable(button,path);continue;
    }
    button.textContent=bill.pdf?'Save PDF':'PDF unavailable';
@@ -228,13 +229,14 @@ async function sync(){
     saving=true;
     button.disabled=true;button.textContent='Saving…';
     try{
-     const {base64}=await rpc({action:'pdf',invoiceId:bill.id});
+     const {base64,key:savedKey}=await rpc({action:'pdf',invoiceId:bill.id});
+     if(savedKey!==key)throw Error('Refresh invoice status');
      if(!folder){await file({operation:'mkdir',path:directory});folder=true}
      if(files.has(name)){
       const previous=await file({operation:'read',path});
       if(previous.base64!==base64)throw Error('Unexpected local file');
      }else await file({operation:'write',path,base64,createOnly:true});
-     files.add(name);saved++;enable(button,path);report();
+     files.add(name);current.savedInvoices=[...new Set([...(current.savedInvoices??[]),key])];saved++;enable(button,path);report();
     }catch{
      button.disabled=false;button.textContent='Save PDF';
      status.textContent='Could not save this invoice. Refresh and retry. Existing files are unchanged.';

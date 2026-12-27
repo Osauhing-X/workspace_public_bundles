@@ -209,3 +209,29 @@ test('only confirmed expiry replaces the pending order and preserves prior billi
  assert.deepEqual(reset.state.archive,state.archive);
  assert.ok(!JSON.stringify(reset.result).includes(reset.state.pendingSecret));
 });
+
+test('manual saves keep unpaid, paid and legacy invoice PDFs independently verifiable',async()=>{
+ const id='A'.repeat(43),invoiceId='in_ABC';
+ let state={secret:'B'.repeat(43),installation:id,subscription:{}};
+ const copies=new Map();
+ let base64;
+ async function run(body){
+  const out=await manage({payload:{operation:'write',installation_id:id,state,body},fetch:async()=>Response.json({test_mode:true,id:invoiceId,base64})});
+  state=out.state??state;
+  return out.result;
+ }
+ for(const status of [null,'open','paid']){
+  if(status)state.invoiceHistory={invoices:[{id:invoiceId,status}]};
+  base64=Buffer.from('%PDF-1.7\n'+status+'\n%%EOF').toString('base64');
+  const {key}=await run({action:'pdf',invoiceId});
+  assert.equal(key,invoiceId+(status==='open'?'.unpaid':status?'.paid':''));
+  copies.set(key,base64);
+ }
+ base64=Buffer.from('%PDF-1.7\nchanged\n%%EOF').toString('base64');
+ await assert.rejects(run({action:'pdf',invoiceId}),/Archived PDF differs/);
+ for(const key of copies.keys()){
+  for(const [other,pdf] of copies){
+   assert.equal((await run({action:'verify-local',invoiceId:key,base64:pdf})).verified,key===other);
+  }
+ }
+});

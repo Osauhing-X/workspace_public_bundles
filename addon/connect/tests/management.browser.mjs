@@ -79,7 +79,7 @@ try{
  await f.getByText('All paid',{exact:true}).waitFor();
  const history=await f.locator('#historyTime').innerText();
  assert.match(history,/Last updated .*Checked every 12 hours/);
- const saved=resolve(process.env.CORE_DATA_PATH,'type_packages/connect-test/data/invoices/in_ABC.pdf');
+ const saved=resolve(process.env.CORE_DATA_PATH,'type_packages/connect-test/data/invoices/in_ABC.paid.pdf');
  assert.equal(fs.existsSync(saved),false);
  await page.reload();
  await f.getByText('0 of 1 saved',{exact:false}).waitFor();
@@ -89,7 +89,7 @@ try{
  await f.getByText('1 of 1 saved',{exact:false}).waitFor();
  assert.equal(fs.readFileSync(saved,'utf8'),'%PDF-1.7\n%%EOF');
  const download=page.waitForEvent('download');await f.getByText('Download PDF',{exact:false}).click();
- assert.equal((await download).suggestedFilename(),'in_ABC.pdf');
+ assert.equal((await download).suggestedFilename(),'in_ABC.paid.pdf');
  const archive=resolve(saved,'..');
  fs.writeFileSync(resolve(archive,'in_OLDER.pdf'),'%PDF-1.7\n%%EOF');
  fs.writeFileSync(resolve(archive,'private.txt'),'hidden');
@@ -105,8 +105,8 @@ try{
  assert.match(await f.locator('#historyTime').innerText(),/Next automatic check in 12 hours/);
  assert.equal(await f.getByText('in_OLDER.pdf').count(),0);
  const offline=page.waitForEvent('download');
- await f.locator('.bill').filter({hasText:'in_ABC.pdf'}).getByRole('button').click();
- assert.equal((await offline).suggestedFilename(),'in_ABC.pdf');
+ await f.locator('.bill').filter({hasText:'in_ABC.paid.pdf'}).getByRole('button').click();
+ assert.equal((await offline).suggestedFilename(),'in_ABC.paid.pdf');
  await page.unroute('**/api/CRUD*',unavailable);
  await f.locator('#refresh').click();
  await f.locator('#balance').getByText('All paid',{exact:true}).waitFor();
