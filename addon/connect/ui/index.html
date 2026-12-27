@@ -41,7 +41,7 @@ code{font-size:16px;letter-spacing:.11em;display:inline-block;margin-top:14px}
 <div class="grid">
 <section><div class="row"><h2>Subscription</h2><span class="pill" id="status"></span></div>
 <p id="message"></p>
-<div id="approval" hidden><code id="code"></code><p>After payment, match this code in Iseteenindus and approve management. Return here and select Refresh.</p></div>
+<div id="approval" hidden><code id="code"></code><p>After payment, match this code in Iseteenindus and approve management. Connect checks the result automatically when you return.</p></div>
 <div class="actions"><button id="start" class="primary" hidden>Subscribe ↗</button><button id="cancel" hidden>Stop renewal</button></div>
 <div id="confirm" hidden><h2>Stop automatic renewal?</h2><p>Prepaid access continues until it expires. Completed days remain billable.</p><div class="actions"><button id="keep">Keep subscription</button><button id="stop" class="danger">Confirm cancellation</button></div></div>
 </section>
@@ -142,8 +142,29 @@ function request(action){
  document.querySelectorAll('button').forEach(b=>b.disabled=true);
  parent.postMessage({type:'workspace:request',id,method:action?'POST':'GET',body:action?{action,...(action==='cancel'?{confirmed:true,serviceId:current.subscription.serviceId}:{})}:undefined},'*');
 }
+// An opaque frame cannot inspect the payment window. Only the server
+// can confirm access, and a background tab should not poll the service.
+let returnTimer,checkUntil=0,attempt=0;
+function checkReturn(){
+ clearTimeout(returnTimer);
+ if(!checkUntil||Date.now()>checkUntil||current?.subscription||document.hidden)return;
+ if(!waiting)request('refresh');
+ else returnTimer=setTimeout(checkReturn,500);
+}
+function resumeCheck(){
+ if(!document.hidden&&checkUntil&&!current?.subscription)checkReturn();
+}
+document.addEventListener('visibilitychange',resumeCheck);
+window.addEventListener('focus',resumeCheck);
 function done(data){
+ const action=waiting.action;
  clearTimeout(waiting.timer);waiting=null;
+ if(data?.subscription){
+  checkUntil=0;clearTimeout(returnTimer);
+ }else if(checkUntil&&action==='refresh'&&Date.now()<checkUntil){
+  clearTimeout(returnTimer);
+  returnTimer=setTimeout(checkReturn,Math.min(30000,4000*2**Math.min(attempt++,3)));
+ }
  document.querySelectorAll('button').forEach(b=>b.disabled=false);
  if(!data){$('notice').textContent='Could not confirm the result. Refresh to check your subscription.';$('refresh').hidden=false;return}
  if(!data.unavailable&&!data.mismatch&&!data.checkout)return request('prepare');
@@ -157,6 +178,13 @@ addEventListener('message',e=>{
 });
 const external=href=>parent.postMessage({type:'workspace:external',href},'*');
 $('start').onclick=()=>external(current.checkout);
+addEventListener('message',e=>{
+ if(e.source!==parent||e.data?.type!=='workspace:external-opened'||!current?.checkout||e.data.href!==current.checkout)return;
+ checkUntil=Date.now()+30*60*1000;
+ attempt=0;
+ clearTimeout(returnTimer);
+ returnTimer=setTimeout(checkReturn,6000);
+});
 $('invoices').onclick=()=>external('https://iseteenindus.oux.ee/et/connect/orders');
 $('refresh').onclick=()=>request(current?.checkout?'refresh':null);
 $('cancel').onclick=()=>{$('confirm').hidden=false;$('keep').focus()};

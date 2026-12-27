@@ -4,7 +4,7 @@ Use the verified Osaühing X public bundle in Workspace. This preview requires C
 
 1. Enable Connect and choose **Subscribe**. Confirm that the destination is iseteenindus.oux.ee.
 2. Enter a subscription email, choose recurring billing or prepaid days and complete checkout. No account login is required.
-3. Approve management only if the reference matches your own Connect panel. Return to that panel and choose **Refresh**.
+3. Approve management only if the reference matches your own Connect panel. The payment tab closes after approval where the browser permits it. Return to the original tab if necessary. Connect rechecks automatically for up to 30 minutes. Use **Refresh** to retry later.
 4. Check the current period, review payments or stop renewal. A request remains pending until billing processing confirms it. Prepaid time remains available.
 
 Only paid invoices for this order are eligible. The latest 100 are checked when refreshing. PDFs up to 512 KiB are archived under the installed add-on’s `data/invoices/` directory. Failed or oversized downloads stay available through Iseteenindus.

@@ -40,8 +40,12 @@ try{
  await page.reload();
  await f.locator('#start').waitFor();
  assert.equal(await f.locator('#code').innerText(),code);
- await f.locator('#refresh').click();
- await f.getByText('1 of 1 saved',{exact:false}).waitFor();
+ await page.context().route('https://iseteenindus.oux.ee/**',r=>r.fulfill({contentType:'text/html',body:'Fixture'}));
+ await f.locator('#start').click();
+ const [popup]=await Promise.all([page.context().waitForEvent('page'),anchor.click()]);
+ await popup.close();
+ await page.bringToFront();
+ await f.getByText('1 of 1 saved',{exact:false}).waitFor({timeout:12000});
  const saved=resolve(process.env.CORE_DATA_PATH,'type_packages/connect-test/data/invoices/in_ABC.pdf');
  assert.equal(fs.readFileSync(saved,'utf8'),'%PDF-1.7\n%%EOF');
  const download=page.waitForEvent('download');await f.getByText('Download PDF',{exact:false}).click();
