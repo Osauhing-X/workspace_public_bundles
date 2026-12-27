@@ -27,6 +27,14 @@ try{
  const f=page.frameLocator('iframe[title="Connect"]').first();
  try{
  await f.locator('#start').waitFor();
+ const previews=page.getByRole('checkbox',{name:'Show Connect Premium previews in Discovery'});
+ await previews.uncheck();
+ assert.equal(await page.evaluate(()=>localStorage.getItem('workspace:preview:connect-test:premium')),'hidden');
+ await page.reload();
+ await f.locator('#start').waitFor();
+ assert.equal(await previews.isChecked(),false);
+ await previews.check();
+ assert.equal(await page.evaluate(()=>localStorage.getItem('workspace:preview:connect-test:premium')),'visible');
  const code=await f.locator('#code').innerText();
  assert.equal(code.length,12);
  await f.locator('#start').click();
