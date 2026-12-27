@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0
+
+- Added installation-scoped sandbox checkout, current usage, renewal cancellation and local paid invoice downloads.
+
+
 ## 1.0.3 — 2026-12-25
 
 - Corrected the source branch to `starter` and clarified enabling the verified installed add-on before connecting an account.

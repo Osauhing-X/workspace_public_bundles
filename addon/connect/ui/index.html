@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect Premium</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light dark;--paper:light-dark(#fff,#151515);--ink:light-dark(#111,#fafafa);--line:light-dark(#ddd,#363636);--muted:light-dark(#565656,#bababa);--gold:light-dark(#835700,#ffcb4b);--tint:light-dark(#fff6de,#302916)}
+body{margin:0;color:var(--ink);font:15px/1.5 system-ui,sans-serif;background:light-dark(#fafafa,#0c0c0c)}
+main{padding:clamp(16px,4vw,48px) 16px}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1,h2,p{margin:0}
+h1{font-size:clamp(25px,4vw,34px);line-height:1.15;letter-spacing:-.04em}
+h2{font-size:18px;letter-spacing:-.025em}
+p{color:var(--muted);max-width:60ch;margin-top:8px}
+small,.eyebrow,code{font:12px/1.6 ui-monospace,monospace}
+.eyebrow{letter-spacing:.11em;text-transform:uppercase;color:var(--muted);margin-bottom:10px}
+.grid{display:grid;grid-template-columns:1.55fr 1fr;gap:16px;margin-block:24px 16px}
+section{padding:clamp(18px,3vw,30px);border:1px solid var(--line);border-radius:10px;background:var(--paper);min-width:0}
+button{color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:6px;min-height:40px;padding:8px 14px;font:600 14px system-ui;cursor:pointer}
+button:hover{border-color:var(--ink)}
+button:focus-visible{outline:3px solid #dfa726;outline-offset:3px}
+button:disabled{opacity:.55;cursor:wait}
+.primary{color:var(--paper);background:var(--ink);border-color:var(--ink)}
+.danger{color:light-dark(#b00,#ffaaaa)}
+.pill,code{border-radius:5px;background:var(--tint);color:var(--gold);padding:5px 10px;font-weight:600}
+code{font-size:16px;letter-spacing:.11em;display:inline-block;margin-top:14px}
+.price{font-weight:700;font-size:30px;letter-spacing:-.04em;margin-top:14px}
+.actions{margin-top:22px;display:flex;gap:10px;flex-wrap:wrap}
+#notice:not(:empty){border-left:3px solid #d5a333;padding:10px 14px;background:var(--tint);margin:16px 0}
+#confirm{margin-top:16px;border-top:1px solid var(--line);padding-top:16px}
+[hidden]{display:none!important}
+@media(max-width:670px){.grid{grid-template-columns:1fr;gap:12px;margin:16px 0 12px}.actions button{flex:1}main{padding:16px 12px}}
+
+.bill{display:grid;grid-template-columns:1fr auto auto;gap:14px;align-items:center;padding-top:14px;margin-top:14px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.bill small{display:block;color:var(--muted)}
+.bill button{min-height:34px;padding:6px 10px}
+@media(max-width:500px){.bill{grid-template-columns:1fr auto}.bill button{grid-column:1/-1}}
+</style></head>
+<body><main>
+<header><div><div class="eyebrow" id="installation">Workspace</div><h1>Connect Premium</h1></div><button id="refresh" hidden>↻ Refresh</button></header>
+<p id="notice" role="status">Loading subscription…</p>
+<div id="content" hidden>
+<div class="grid">
+<section><div class="row"><h2>Subscription</h2><span class="pill" id="status"></span></div>
+<p id="message"></p>
+<div id="approval" hidden><code id="code"></code><p>After payment, match this code in Iseteenindus and approve management. Return here and select Refresh.</p></div>
+<div class="actions"><button id="start" class="primary" hidden>Subscribe ↗</button><button id="cancel" hidden>Stop renewal</button></div>
+<div id="confirm" hidden><h2>Stop automatic renewal?</h2><p>Prepaid access continues until it expires. Completed days remain billable.</p><div class="actions"><button id="keep">Keep subscription</button><button id="stop" class="danger">Confirm cancellation</button></div></div>
+</section>
+<section><div class="eyebrow" id="costLabel">Billing options</div><div class="price" id="cost"></div><p id="usage"></p><p id="period"></p></section>
+</div>
+<section><div class="row"><div><h2>Invoices and payments</h2><p>Use your verified subscription email to see your full billing history in Iseteenindus.</p></div><button id="invoices">Open Iseteenindus ↗</button></div>
+<p role="status" id="archive"></p><div id="payments"></div></section>
+<p><small id="stamp"></small></p></div></main>
+<script>
+const $=id=>document.getElementById(id);
+let current,sequence=0,waiting;
+const date=seconds=>new Date(seconds*1000).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
+const price=cents=>new Intl.NumberFormat('en-IE',{style:'currency',currency:'EUR'}).format(cents/100);
+function render(data){
+ if(data.unavailable||data.mismatch){
+  $('notice').textContent=data.mismatch?'The saved order is for another installation.':'Update Core to enable installation-specific checkout.';
+  $('content').hidden=true;return;
+ }
+ current=data;
+ const sub=data.subscription,meter=sub?.meter;
+ $('content').hidden=false;
+ $('installation').textContent='Workspace · …'+data.installation;
+ $('status').textContent=sub?.cancellation==='completed'?'Renewal stopped':sub?.cancellation?'Cancellation pending':sub?.active?'Active':sub?'Inactive':data.pending?'Awaiting approval':'Not subscribed';
+ $('message').textContent=sub?.cancellation==='completed'?'Automatic renewal has stopped. Any remaining prepaid access is unchanged.':sub?.cancellation?'Cancellation requested. Refresh to check the latest status.':sub?.active?'Premium access is enabled for this installation.':sub?'There is no active access on this order.':'Enter your email in Iseteenindus to subscribe. No sign-in required.';
+ $('start').hidden=!!sub||!data.checkout;
+ $('refresh').hidden=!data.checkout;
+ $('approval').hidden=!!sub||!data.reference;
+ $('code').textContent=data.reference||'';
+ $('cancel').hidden=!sub?.canCancel;
+ $('confirm').hidden=true;
+ $('costLabel').textContent=meter?'Current period':sub?'Billing':'Billing options';
+ $('cost').textContent=meter?price(meter.amount):sub?.prepaidUntil?'Prepaid':sub?'—':'€1 / day';
+ $('usage').textContent=meter?meter.completed+' full days · '+meter.accepted+' recorded':sub?'No current metered charges.':'Billed monthly for completed 24-hour days. Or prepay at €3 per day.';
+ $('period').textContent=sub?.prepaidUntil?'Prepaid until '+date(sub.prepaidUntil):meter?date(meter.start)+' – '+date(meter.end):'';
+ $('notice').textContent=data.pending?'Payment or approval has not been confirmed yet.':'';
+ $('stamp').textContent='Sandbox · No real payments'+(data.updated?' · Updated '+new Date(data.updated).toLocaleString('en-GB'):'');
+}
+const requests=new Map();
+function rpc(body,resource){
+ return new Promise((resolve,reject)=>{
+  const id=++sequence;
+  const timer=setTimeout(()=>{requests.delete(id);reject(Error('Timeout'))},25000);
+  requests.set(id,m=>{clearTimeout(timer);requests.delete(id);m.status===200?resolve(m.result):reject(Error('Request failed'))});
+  parent.postMessage({type:'workspace:request',id,method:'POST',body,resource},'*');
+ });
+}
+const file=body=>rpc(body,'files');
+async function download(path){
+ const {base64}=await file({operation:'read',path});
+ if(!base64.startsWith('JVBERi0'))throw Error('Invalid file');
+ const blob=new Blob([Uint8Array.from(atob(base64),c=>c.charCodeAt(0))],{type:'application/pdf'});
+ const link=document.createElement('a');
+ link.href=URL.createObjectURL(blob);link.download=path.split('/').pop();link.click();
+ setTimeout(()=>URL.revokeObjectURL(link.href),10000);
+}
+let syncing=false;
+async function sync(){
+ if(syncing)return;
+ syncing=true;
+ const status=$('archive'),payments=$('payments');
+ status.textContent='Checking paid invoices…';
+ try{
+  const {invoices,more}=await rpc({action:'invoices'});
+  payments.replaceChildren();
+  if(!invoices.length){status.textContent='No paid invoices yet.';return}
+  const directory='invoices';
+  let saved=0,files=new Set(),available=true;
+  try{
+   const root=await file({operation:'list',path:''});
+   if(!root.result.some(row=>row.name===directory))await file({operation:'mkdir',path:directory});
+   files=new Set((await file({operation:'list',path:directory})).result.map(row=>row.name));
+  }catch{available=false}
+  for(const bill of invoices){
+   if(!/^in_[a-zA-Z0-9]{1,100}$/.test(bill.id))continue;
+   const name=bill.id+'.pdf',path=directory+'/'+name;
+   const row=document.createElement('div'),label=document.createElement('div'),time=document.createElement('small'),amount=document.createElement('strong'),button=document.createElement('button');
+   row.className='bill';label.textContent=bill.number;time.textContent=date(bill.paidAt);label.append(time);
+   amount.textContent=price(bill.amount);button.disabled=true;button.textContent='Saving…';
+   row.append(label,amount,button);payments.append(row);
+   try{
+    if(!files.has(name)){
+     if(!available||!bill.pdf)throw Error('Unavailable');
+     const {base64}=await rpc({action:'pdf',invoiceId:bill.id});
+     await file({operation:'write',path,base64,createOnly:true});
+    }
+    saved++;button.disabled=false;button.textContent='Download PDF ↓';
+    button.onclick=()=>download(path).catch(()=>status.textContent='Cannot read this PDF. Refresh or open Iseteenindus.');
+   }catch{button.textContent='PDF not saved'}
+  }
+  status.textContent=saved+' of '+invoices.length+' saved in data/invoices/.'+(more?' Older invoices are available in Iseteenindus.':'');
+ }catch{status.textContent='Could not refresh invoices. Saved PDFs remain in data/invoices/.'}
+ finally{syncing=false}
+}
+function request(action){
+ if(waiting)return;
+ const id=++sequence;
+ waiting={id,action,timer:setTimeout(()=>done(null),30000)};
+ document.querySelectorAll('button').forEach(b=>b.disabled=true);
+ parent.postMessage({type:'workspace:request',id,method:action?'POST':'GET',body:action?{action,...(action==='cancel'?{confirmed:true,serviceId:current.subscription.serviceId}:{})}:undefined},'*');
+}
+function done(data){
+ clearTimeout(waiting.timer);waiting=null;
+ document.querySelectorAll('button').forEach(b=>b.disabled=false);
+ if(!data){$('notice').textContent='Could not confirm the result. Refresh to check your subscription.';$('refresh').hidden=false;return}
+ if(!data.unavailable&&!data.mismatch&&!data.checkout)return request('prepare');
+ render(data);
+ if(data.subscription)sync();
+}
+addEventListener('message',e=>{
+ if(e.source===parent&&e.data?.type==='workspace:response'&&requests.has(e.data.id)){requests.get(e.data.id)(e.data);return}
+ if(e.source!==parent||!waiting||e.data?.type!=='workspace:response'||e.data.id!==waiting.id)return;
+ done(e.data.status===200?e.data.result:null);
+});
+const external=href=>parent.postMessage({type:'workspace:external',href},'*');
+$('start').onclick=()=>external(current.checkout);
+$('invoices').onclick=()=>external('https://iseteenindus.oux.ee/et/connect/orders');
+$('refresh').onclick=()=>request(current?.checkout?'refresh':null);
+$('cancel').onclick=()=>{$('confirm').hidden=false;$('keep').focus()};
+$('keep').onclick=()=>{$('confirm').hidden=true;$('cancel').focus()};
+$('stop').onclick=()=>request('cancel');
+request();
+</script></body></html>
