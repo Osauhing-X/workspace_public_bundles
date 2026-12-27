@@ -2,6 +2,10 @@ import {createHash,randomBytes} from 'node:crypto';
 const invoiceInterval=12*60*60*1000;
 const origin='https://iseteenindus.oux.ee';
 const valid=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{43}$/.test(value);
+function invoiceRow(row){
+ if(typeof row?.id!=='string'||!/^in_[a-zA-Z0-9]{1,100}$/.test(row.id)||!Number.isSafeInteger(row.amount)||row.amount<0||!['paid','open','uncollectible'].includes(row.status??'paid')||((row.status??'paid')==='paid'&&!Number.isSafeInteger(row.paidAt))||(row.dueAt!=null&&!Number.isSafeInteger(row.dueAt)))throw Error('Invalid invoice');
+ return {id:row.id,status:row.status??'paid',dueAt:row.dueAt??null,number:typeof row.number==='string'?row.number.slice(0,128):row.id,amount:row.amount,paidAt:row.paidAt,pdf:row.pdf===true};
+}
 export async function manage({payload,fetch}){
  const {operation,body,state,installation_id:id}=payload;
  if(!valid(id))return {result:{unavailable:true}};
@@ -97,10 +101,9 @@ export async function manage({payload,fetch}){
     const data=await response.json();
     if(data.test_mode!==true||!Array.isArray(data.invoices)||data.invoices.length>1005)throw Error('Invalid history');
     const invoices=data.invoices.map(row=>{
-     if(typeof row?.id!=='string'||!/^in_[a-zA-Z0-9]{1,100}$/.test(row.id)||!Number.isSafeInteger(row.amount)||row.amount<0||!['paid','open','uncollectible'].includes(row.status??'paid')||((row.status??'paid')==='paid'&&!Number.isSafeInteger(row.paidAt))||(row.dueAt!=null&&!Number.isSafeInteger(row.dueAt)))throw Error('Invalid invoice');
      if(Object.hasOwn(owners,row.id))throw Error('Duplicate invoice');
      owners[row.id]=index;
-     return {id:row.id,status:row.status??'paid',dueAt:row.dueAt??null,number:typeof row.number==='string'?row.number.slice(0,128):row.id,amount:row.amount,paidAt:row.paidAt,pdf:row.pdf===true};
+     return invoiceRow(row);
     });
     return {invoices,complete:data.balanceComplete===true,more:data.more===true};
    }
@@ -133,11 +136,21 @@ export async function manage({payload,fetch}){
   const result=await response.json();
   if(result.test_mode!==true)throw Error('Invalid environment');
   if(result.id!==body.invoiceId||typeof result.base64!=='string'||result.base64.length>699052||!result.base64.startsWith('JVBERi0'))throw Error('Invalid PDF');
-  const bill=state.invoiceHistory?.invoices?.find(row=>row.id===result.id);
+  let history=state.invoiceHistory;
+  let bill=history?.invoices?.find(row=>row.id===result.id);
+  if(result.invoice!==undefined){
+   if(!bill||result.invoice?.id!==result.id||!result.invoice.status)throw Error('Invalid invoice snapshot');
+   bill=invoiceRow(result.invoice);
+   const rows=history.invoices.map(row=>row.id===bill.id?bill:row);
+   const paid=rows.filter(row=>row.status==='paid').sort((a,b)=>b.paidAt-a.paidAt);
+   history={...history,more:history.more||paid.length>5,invoices:[
+    ...rows.filter(row=>row.status!=='paid'&&row.amount>0),...paid.slice(0,5)
+   ]};
+  }
   const key=bill?result.id+(bill.status==='paid'?'.paid':'.unpaid'):result.id;
   const digest=hash(result.base64);
   if(archive[key]&&archive[key]!==digest)throw Error('Archived PDF differs');
-  return {state:{...state,archive:{...archive,[key]:digest}},result:{base64:result.base64,key}};
+  return {state:{...state,...(history?{invoiceHistory:history}:{}),archive:{...archive,[key]:digest}},result:{base64:result.base64,key}};
  }
  const {test_mode,active,mode,meter,prepaidUntil,canCancel,serviceId,cancellation,canReorder}=await response.json();
  if(test_mode!==true||typeof active!=='boolean'||typeof canCancel!=='boolean')throw Error('Invalid order status');

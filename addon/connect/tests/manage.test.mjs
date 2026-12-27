@@ -235,3 +235,21 @@ test('manual saves keep unpaid, paid and legacy invoice PDFs independently verif
   }
  }
 });
+
+test('PDF refresh updates one invoice without extending cache life or exceeding five payments',async()=>{
+ const id='A'.repeat(43),invoiceId='in_due',checkedAt=Date.now()-10000;
+ const paid=Array.from({length:5},(_,i)=>({id:'in_'+i,status:'paid',paidAt:10-i,amount:300}));
+ const state={installation:id,secret:'B'.repeat(43),subscription:{},invoiceHistory:{
+  invoices:[{id:invoiceId,status:'open',amount:200},...paid],checkedAt,updatedAt:checkedAt,balanceComplete:true
+ }};
+ const run=invoice=>manage({payload:{operation:'write',installation_id:id,state,body:{action:'pdf',invoiceId}},
+  fetch:async()=>Response.json({test_mode:true,id:invoiceId,base64:'JVBERi0=',invoice})});
+ await assert.rejects(run(paid[0]),/Invalid invoice snapshot/);
+ const out=await run({id:invoiceId,status:'paid',paidAt:11,amount:200,pdf:true});
+ const history=out.state.invoiceHistory;
+ assert.equal(out.result.key,'in_due.paid');
+ assert.equal(history.checkedAt,checkedAt);
+ assert.equal(history.updatedAt,checkedAt);
+ assert.equal(history.more,true);
+ assert.deepEqual(history.invoices.map(row=>row.id),[invoiceId,'in_0','in_1','in_2','in_3']);
+});

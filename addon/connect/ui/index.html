@@ -230,13 +230,16 @@ async function sync(){
     button.disabled=true;button.textContent='Saving…';
     try{
      const {base64,key:savedKey}=await rpc({action:'pdf',invoiceId:bill.id});
-     if(savedKey!==key)throw Error('Refresh invoice status');
+     if(savedKey!==bill.id+'.paid'&&savedKey!==bill.id+'.unpaid')throw Error('Unexpected invoice');
+     const savedName=savedKey+'.pdf',savedPath=directory+'/'+savedName;
      if(!folder){await file({operation:'mkdir',path:directory});folder=true}
-     if(files.has(name)){
-      const previous=await file({operation:'read',path});
+     if(files.has(savedName)){
+      const previous=await file({operation:'read',path:savedPath});
       if(previous.base64!==base64)throw Error('Unexpected local file');
-     }else await file({operation:'write',path,base64,createOnly:true});
-     files.add(name);current.savedInvoices=[...new Set([...(current.savedInvoices??[]),key])];saved++;enable(button,path);report();
+     }else await file({operation:'write',path:savedPath,base64,createOnly:true});
+     current.savedInvoices=[...new Set([...(current.savedInvoices??[]),savedKey])];
+     saving=false;
+     await sync();
     }catch{
      button.disabled=false;button.textContent='Save PDF';
      status.textContent='Could not save this invoice. Refresh and retry. Existing files are unchanged.';
