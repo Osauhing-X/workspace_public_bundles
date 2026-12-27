@@ -182,6 +182,23 @@ try{
  if(!await summary.evaluate(el=>el.open))await summary.locator('summary').first().click();
  await page.getByRole('link',{name:'View',exact:true}).waitFor();
  assert.equal(await page.getByRole('button',{name:'Install',exact:true}).count(),0);
+ // Browser preferences and provider availability must never hide an installed release.
+ await page.evaluate(()=>localStorage.setItem('workspace:preview:connect-test:premium','hidden'));
+ for(const mode of ['hidden','disabled','removed']){
+  if(mode!=='hidden'){
+   const next=readExtensionRegistry();
+   if(mode==='disabled')next.installed.find(item=>item.instance_id==='connect-test').enabled=false;
+   else next.installed=next.installed.filter(item=>item.instance_id!=='connect-test');
+   saveExtensionRegistry(next);
+  }
+  await page.reload();
+  const installedCard=page.locator('.card-disclosure').filter({hasText:'Example module'});
+  await installedCard.waitFor({timeout:5000});
+  assert.equal(await installedCard.count(),1,mode);
+  if(!await installedCard.evaluate(el=>el.open))await installedCard.locator('summary').first().click();
+  await installedCard.getByRole('link',{name:'View',exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Install',exact:true}).count(),0,mode);
+ }
  assert.deepEqual(errors,[]);
  console.log('checkout, embedded admin view, reload and widths PASS');
  }catch(e){console.log((await page.locator('body').innerText()).slice(-680));for(const frame of page.frames().slice(1))console.log((await frame.locator('body').innerText()).slice(0,180));throw e;}
