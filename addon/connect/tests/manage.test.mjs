@@ -193,3 +193,19 @@ test('renewal combines five latest payments and outstanding invoices across gran
  assert.deepEqual(stale.invoices,history.invoices);
  assert.equal(state.invoiceOwners.in_due,1);
 });
+
+test('only confirmed expiry replaces the pending order and preserves prior billing access',async()=>{
+ const id='A'.repeat(43),secret='S'.repeat(43),pendingSecret='P'.repeat(43);
+ const state={installation:id,secret,pendingSecret,subscription:{canReorder:true},order:{email:'a@example.test',mode:'one_off',days:1},archive:{in_old:'hash'}};
+ const payload={installation_id:id,operation:'write',state,body:{action:'checkout',confirmed:true}};
+ await assert.rejects(manage({payload,fetch:async()=>new Response(null,{status:503})}));
+ await assert.rejects(manage({payload,fetch:async()=>Response.json({status:'expired',test_mode:false})}));
+ assert.equal(state.pendingSecret,pendingSecret);
+ const reset=await manage({payload,fetch:async()=>Response.json({status:'expired',test_mode:true})});
+ assert.equal(reset.result.expired,true);
+ assert.equal(reset.state.secret,secret);
+ assert.notEqual(reset.state.pendingSecret,pendingSecret);
+ assert.equal(reset.state.order,null);
+ assert.deepEqual(reset.state.archive,state.archive);
+ assert.ok(!JSON.stringify(reset.result).includes(reset.state.pendingSecret));
+});

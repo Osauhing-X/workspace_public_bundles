@@ -53,6 +53,11 @@ export async function manage({payload,fetch}){
   if(!response.ok)throw Error('Order unavailable');
   const data=await response.json();
   if(data.test_mode!==true)throw Error('Invalid environment');
+  if(data.status==='expired'){
+   const replacement=randomBytes(32).toString('base64url');
+   const reset=next({...state,order:null,[state.pendingSecret?'pendingSecret':'secret']:replacement});
+   return {...reset,result:{...reset.result,expired:true}};
+  }
   const output=next({...state,order});
   if(data.status==='complete')return {...output,result:{...output.result,checking:true}};
   const url=new URL(data.url);

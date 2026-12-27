@@ -120,7 +120,8 @@ function render(data){
  $('cost').textContent=meter?price(meter.amount):sub?.prepaidUntil?'Prepaid':sub?'—':'€1 / day';
  $('usage').textContent=meter?meter.completed+' full days · '+meter.accepted+' recorded':sub?'No current metered charges.':'Billed monthly for completed 24-hour days. Or prepay at €3 per day.';
  $('period').textContent=sub?.prepaidUntil?'Prepaid until '+date(sub.prepaidUntil):meter?date(meter.start)+' – '+date(meter.end):'';
- $('notice').textContent=data.pending?'Payment or approval has not been confirmed yet.':'';
+ if(data.expired){$('terms').checked=false;checkUntil=0;clearTimeout(returnTimer)}
+ $('notice').textContent=data.expired?'Payment link expired. Review your details and confirm again to create a new link.':data.pending?'Payment or approval has not been confirmed yet.':'';
  if(!$('order').hidden)quote();
  $('stamp').textContent='Sandbox · No real payments'+(data.updated?' · Updated '+new Date(data.updated).toLocaleString('en-GB'):'');
 }
