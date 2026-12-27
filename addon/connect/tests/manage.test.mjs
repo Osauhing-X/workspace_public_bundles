@@ -138,3 +138,23 @@ test('paid invoice history survives refresh and keeps a twelve hour server-side 
  assert.equal((await run()).invoices[0].id,'in_3');
  assert.equal(calls,3);
 });
+
+test('direct checkout keeps credentials on the server and only opens hosted Stripe payment',async()=>{
+ const secret='S'.repeat(43),id='I'.repeat(43),body={action:'checkout',email:'client@example.test',confirmed:true,mode:'one_off',days:7};
+ let target='https://checkout.stripe.com/test',calls=0;
+ const run=data=>manage({payload:{operation:'write',installation_id:id,state:{secret,installation:id},body:data},fetch:async(url,request)=>{
+  calls++;
+  assert.equal(request.headers.authorization,'Bearer '+secret);
+  assert.deepEqual(JSON.parse(request.body),{operation:'checkout',installationId:id,email:body.email,mode:'one_off',days:7,confirmed:true});
+  return Response.json({status:'open',url:target,test_mode:true});
+ }});
+ await assert.rejects(run({...body,confirmed:false}));
+ await assert.rejects(run({...body,days:0}));
+ assert.equal(calls,0);
+ const result=await run(body);
+ assert.equal(result.result.payment,target);
+ assert.ok(!JSON.stringify(result.result).includes(secret));
+ assert.ok(!JSON.stringify(result.state).includes(target));
+ target='https://checkout.stripe.com.example.invalid/test';
+ await assert.rejects(run(body));
+});

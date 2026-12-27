@@ -13,7 +13,7 @@ export async function manage({payload,fetch}){
  function view(value){
   const key=value.pendingSecret??value.secret;
   const challenge=valid(key)?createHash('sha256').update(key).digest('hex'):null;
-  return {savedInvoices:Object.keys(archive),reordering:valid(value.pendingSecret),installation:id.slice(-8),subscription:value.subscription??null,updated:value.updated??null,
+  return {order:value.order??null,savedInvoices:Object.keys(archive),reordering:valid(value.pendingSecret),installation:id.slice(-8),subscription:value.subscription??null,updated:value.updated??null,
    reference:challenge?.slice(0,12),checkout:challenge?origin+'/et/premium?installation_id='+id+'&request='+challenge:null};
  }
  // These operations are selected by the host, never by the iframe's body.action.
@@ -38,6 +38,26 @@ export async function manage({payload,fetch}){
  if(operation==='read')return {result:view(state)};
  if(operation!=='write')throw Error('Unsupported request');
  if(body.action==='prepare'&&!secret)return next({installation:id,secret:randomBytes(32).toString('base64url')});
+ if(body.action==='checkout'){
+  if(!valid(secret)||state.installation!==id||state.subscription&&!valid(state.pendingSecret)||body.confirmed!==true)throw Error('Checkout unavailable');
+  const key=state.pendingSecret??secret;
+  const order=state.order??{email:body.email?.trim().toLowerCase(),mode:body.mode,...(body.mode==='one_off'?{days:body.days}:{})};
+  if(typeof order.email!=='string'||order.email.length>254||!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(order.email)||
+    !['one_off','recurring'].includes(order.mode)||order.mode==='one_off'&&(!Number.isSafeInteger(order.days)||order.days<1||order.days>3650))throw Error('Invalid order');
+  const response=await fetch(origin+'/@_account/connect/order',{
+   method:'POST',redirect:'error',signal:AbortSignal.timeout(12000),
+   headers:{authorization:'Bearer '+key,'content-type':'application/json'},
+   body:JSON.stringify({...order,confirmed:true,installationId:id,operation:'checkout'})
+  });
+  if(!response.ok)throw Error('Order unavailable');
+  const data=await response.json();
+  if(data.test_mode!==true)throw Error('Invalid environment');
+  const output=next({...state,order});
+  if(data.status==='complete')return {...output,result:{...output.result,checking:true}};
+  const url=new URL(data.url);
+  if(data.status!=='open'||url.origin!=='https://checkout.stripe.com'||url.username||url.password||url.href.length>2048)throw Error('Invalid destination');
+  return {...output,result:{...output.result,payment:url.href}};
+ }
  if(body.action==='verify-local'){
   const {invoiceId,base64}=body;
   return {result:{verified:typeof invoiceId==='string'&&/^in_[a-zA-Z0-9]{1,100}$/.test(invoiceId)&&

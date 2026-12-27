@@ -14,7 +14,7 @@ process.env.NODE_OPTIONS='--import='+new URL('./catalogue-fixture.mjs',import.me
 process.env.CORE_CATALOGUE_TEST_ENDPOINT='https://iseteenindus.oux.ee/@_account/connect/order';
 const fixture=await workMailRuntime(),browser=await chromium.launch();
 try{
- const path=resolve(process.env.CORE_DATA_PATH,'type_packages','connect-test','code');fs.cpSync(fileURLToPath(new URL('../',import.meta.url)),path,{recursive:true});fs.writeFileSync(path+'/api/fixture.mjs',`import {manage as handler} from './manage.mjs';export const manage=ctx=>handler({...ctx,fetch:async(url,request)=>{const {operation}=JSON.parse(request.body);if(operation==='invoices'&&ctx.payload.state.invoiceHistory)throw Error('Repeated invoice request');if(operation==='status'&&['requested','completed'].includes(ctx.payload.state.subscription?.cancellation)&&!ctx.payload.state.pendingSecret)return Response.json({test_mode:true,active:false,mode:'inactive',canCancel:false,canReorder:true,cancellation:'completed'});return Response.json({test_mode:true,...(operation==='packages'?{packages:['fixture']}:operation==='pdf'?{base64:Buffer.from('%PDF-1.7\\n%%EOF').toString('base64'),id:'in_ABC'}:operation==='invoices'?{balanceComplete:true,invoices:ctx.payload.state.subscription?.serviceId==='sub_next'?[{id:'in_due',number:'TEST-DUE',amount:235,dueAt:1700000000,status:'open',pdf:false},{id:'in_pending',number:'TEST-OPEN',amount:500,dueAt:4102444800,status:'open',pdf:false}]:[{id:'in_ABC',number:'TEST-2026-01',pdf:true,amount:300,paidAt:1700000000}]}:{serviceId:ctx.payload.state.pendingSecret?'sub_next':'sub_X',active:true,canCancel:operation!=='cancel',cancellation:operation==='cancel'?'requested':null,mode:'recurring',meter:{amount:600,completed:6,accepted:6,start:1700000000,end:1703000000}})})}});`);const manifest=JSON.parse(fs.readFileSync(path+'/manifest.json'));
+ const path=resolve(process.env.CORE_DATA_PATH,'type_packages','connect-test','code');fs.cpSync(fileURLToPath(new URL('../',import.meta.url)),path,{recursive:true});fs.writeFileSync(path+'/api/fixture.mjs',`import {manage as handler} from './manage.mjs';export const manage=ctx=>handler({...ctx,fetch:async(url,request)=>{const {operation}=JSON.parse(request.body);if(operation==='checkout')return Response.json({status:'open',url:'https://checkout.stripe.com/test',test_mode:true});if(operation==='invoices'&&ctx.payload.state.invoiceHistory)throw Error('Repeated invoice request');if(operation==='status'&&['requested','completed'].includes(ctx.payload.state.subscription?.cancellation)&&!ctx.payload.state.pendingSecret)return Response.json({test_mode:true,active:false,mode:'inactive',canCancel:false,canReorder:true,cancellation:'completed'});return Response.json({test_mode:true,...(operation==='packages'?{packages:['fixture']}:operation==='pdf'?{base64:Buffer.from('%PDF-1.7\\n%%EOF').toString('base64'),id:'in_ABC'}:operation==='invoices'?{balanceComplete:true,invoices:ctx.payload.state.subscription?.serviceId==='sub_next'?[{id:'in_due',number:'TEST-DUE',amount:235,dueAt:1700000000,status:'open',pdf:false},{id:'in_pending',number:'TEST-OPEN',amount:500,dueAt:4102444800,status:'open',pdf:false}]:[{id:'in_ABC',number:'TEST-2026-01',pdf:true,amount:300,paidAt:1700000000}]}:{serviceId:ctx.payload.state.pendingSecret?'sub_next':'sub_X',active:true,canCancel:operation!=='cancel',cancellation:operation==='cancel'?'requested':null,mode:'recurring',meter:{amount:600,completed:6,accepted:6,start:1700000000,end:1703000000}})})}});`);const manifest=JSON.parse(fs.readFileSync(path+'/manifest.json'));
  manifest.ui.data.entry='api/fixture.mjs';const registry=readExtensionRegistry();
  registry.installed.push({instance_id:'connect-test',manifest,installed_path:path,enabled:true,runtime_status:'ready',source:{type:'github',verified_owner:'osauhing-x',repository:'https://github.com/Osauhing-X/workspace_public_bundles',branch:'dev/connect-management',path:'addon/connect'}});
  saveExtensionRegistry(registry);
@@ -39,20 +39,33 @@ try{
  assert.equal(await previews.isChecked(),false);
  await previews.check();
  assert.equal(await page.evaluate(()=>localStorage.getItem('workspace:preview:connect-test:premium')),'visible');
- const code=await f.locator('#code').innerText();
- assert.equal(code.length,12);
+ for(const width of [320,1280]){
+  await page.setViewportSize({width,height:840});
+  await f.locator('#order').waitFor();
+  const close=page.locator('#workspace-side-shell .sidebar-close');
+  if(await close.isVisible()){await close.click();await page.mouse.move(width-10,20);await page.waitForTimeout(400)}
+  assert.ok(await f.locator('body').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  if(process.env.UI_CAPTURE)await f.locator('main').screenshot({path:process.env.UI_CAPTURE+'/connect-order-'+width+'.png'});
+ }
+ await page.setViewportSize({width:360,height:800});
+ await f.locator('#email').fill('client@example.test');
+ await f.locator('#days').fill('7');
+ assert.match(await f.locator('#cost').innerText(),/21/);
+ await f.locator('#terms').check();
+ await f.locator('#start').click();
+ await f.getByText('Continue to Stripe ↗').waitFor();
  await f.locator('#start').click();
  const anchor=page.getByRole('link',{name:/Continue/});
  await anchor.waitFor();
  const url=new URL(await anchor.getAttribute('href'));
- assert.equal(url.origin,'https://iseteenindus.oux.ee');
- assert.equal(url.searchParams.get('installation_id'),id);
- assert.equal(url.searchParams.get('request').slice(0,12),code);
+ assert.equal(url.href,'https://checkout.stripe.com/test');
  await page.getByRole('button',{name:'Cancel',exact:true}).click();
  await page.reload();
  await f.locator('#start').waitFor();
- assert.equal(await f.locator('#code').innerText(),code);
- await page.context().route('https://iseteenindus.oux.ee/**',r=>r.fulfill({contentType:'text/html',body:'Fixture'}));
+ assert.equal(await f.locator('#email').inputValue(),'client@example.test');
+ await f.locator('#start').click();
+ await f.getByText('Continue to Stripe ↗').waitFor();
+ await page.context().route('https://checkout.stripe.com/**',r=>r.fulfill({contentType:'text/html',body:'Fixture'}));
  await f.locator('#start').click();
  const [popup]=await Promise.all([page.context().waitForEvent('page'),anchor.click()]);
  await popup.close();
@@ -110,11 +123,17 @@ try{
  if(await openSidebar.isVisible())await openSidebar.click();
  await f.getByText('Subscribe again',{exact:true}).click();
  await f.getByText('New order',{exact:true}).waitFor();
- const replacement=await f.locator('#code').innerText();
- assert.notEqual(replacement,code);
+ assert.equal(await f.locator('#terms').isChecked(),false);
+ assert.equal(await f.locator('#email').inputValue(),'');
+ await f.locator('#plan').selectOption('recurring');
+ assert.equal(await f.locator('#duration').isHidden(),true);
+ await f.locator('#email').fill('renew@example.test');
+ await f.locator('#terms').check();
+ await f.locator('#start').click();
+ await f.getByText('Continue to Stripe ↗').waitFor();
  await page.reload();
  await f.getByText('New order',{exact:true}).waitFor();
- assert.equal(await f.locator('#code').innerText(),replacement);
+ assert.equal(await f.locator('#email').inputValue(),'renew@example.test');
  await f.getByText('1 of 1 saved',{exact:false}).waitFor();
  await f.locator('#refresh').click();
  await f.locator('#status').getByText('Active',{exact:true}).waitFor();

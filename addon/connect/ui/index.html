@@ -12,7 +12,7 @@ h2{font-size:18px;letter-spacing:-.025em}
 p{color:var(--muted);max-width:60ch;margin-top:8px}
 small,.eyebrow,code{font:12px/1.6 ui-monospace,monospace}
 .eyebrow{letter-spacing:.11em;text-transform:uppercase;color:var(--muted);margin-bottom:10px}
-.grid{display:grid;grid-template-columns:1.55fr 1fr;gap:16px;margin-block:24px 16px}
+.grid{display:grid;align-items:start;grid-template-columns:1.55fr 1fr;gap:16px;margin-block:24px 16px}
 section{padding:clamp(18px,3vw,30px);border:1px solid var(--line);border-radius:10px;background:var(--paper);min-width:0}
 button{color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:6px;min-height:40px;padding:8px 14px;font:600 14px system-ui;cursor:pointer}
 button:hover{border-color:var(--ink)}
@@ -39,6 +39,13 @@ code{font-size:16px;letter-spacing:.11em;display:inline-block;margin-top:14px}
 #balance[data-state=clear]{color:light-dark(#11663f,#83e4b7);background:light-dark(#e6f7ed,#123529)}
 #balance[data-state=overdue],.bill[data-state=overdue] strong{color:light-dark(#9e211c,#ffaaa5);background:light-dark(#ffefee,#431e1d)}
 .bill[data-state=due] strong{color:var(--gold)}
+#order{display:grid;gap:14px;margin-top:18px}
+#order[hidden],#duration[hidden]{display:none}
+#order label{display:grid;gap:6px;font-size:14px;font-weight:600;min-width:0}
+#order input:not([type=checkbox]),#order select{font:inherit;font-weight:400;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:10px;width:100%;min-width:0}
+#order .terms{display:flex;align-items:flex-start;font-weight:400;gap:10px}
+#terms{accent-color:var(--gold);flex:none;margin-top:4px}
+#order :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 </style></head>
 <body><main>
 <header><div><div class="eyebrow" id="installation">Workspace</div><h1>Connect Premium</h1></div><button id="refresh" hidden>↻ Refresh</button></header>
@@ -47,7 +54,12 @@ code{font-size:16px;letter-spacing:.11em;display:inline-block;margin-top:14px}
 <div class="grid">
 <section><div class="row"><h2>Subscription</h2><span class="pill" id="status"></span></div>
 <p id="message"></p>
-<div id="approval" hidden><code id="code"></code><p>After payment, match this code in Iseteenindus and approve management. Connect checks the result automatically when you return.</p></div>
+<div id="order" hidden>
+<label>Subscription email<input type="email" id="email" autocomplete="email" maxlength="254" required placeholder="you@example.com"></label>
+<label>Billing<select id="plan"><option value="one_off">Prepaid · €3 per day</option><option value="recurring">Monthly · €1 per full day</option></select></label>
+<label id="duration">Days<input id="days" type="number" min="1" max="3650" value="1" required></label>
+<label class="terms"><input id="terms" type="checkbox" required><span id="termsText"></span></label>
+</div>
 <div class="actions"><button id="start" class="primary" hidden>Subscribe ↗</button><button id="cancel" hidden>Stop renewal</button></div>
 <div id="confirm" hidden><h2>Stop automatic renewal?</h2><p>Prepaid access continues until it expires. Completed days remain billable.</p><div class="actions"><button id="keep">Keep subscription</button><button id="stop" class="danger">Confirm cancellation</button></div></div>
 </section>
@@ -58,7 +70,17 @@ code{font-size:16px;letter-spacing:.11em;display:inline-block;margin-top:14px}
 <p><small id="stamp"></small></p></div></main>
 <script>
 const $=id=>document.getElementById(id);
-let current,sequence=0,waiting;
+let current,sequence=0,waiting,payment;
+function quote(){
+ const recurring=$('plan').value==='recurring';
+ $('duration').hidden=recurring;
+ $('costLabel').textContent=recurring?'Monthly billing':'One-time payment';
+ $('cost').textContent=recurring?'€1 / day':$('days').validity.valid?price(300*Number($('days').value)):'—';
+ $('usage').textContent=recurring?'Invoiced monthly for each completed 24-hour period.':'Access ends after the prepaid period. No automatic renewal.';
+ $('period').textContent='';
+ $('termsText').textContent=(recurring?'I agree to monthly billing. ':'I confirm the prepaid order. ')+'This Workspace can manage the subscription and access its invoices.';
+}
+for(const id of ['email','plan','days'])$(id).oninput=()=>{$('terms').checked=false;quote()};
 const date=seconds=>new Date(seconds*1000).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
 const price=cents=>new Intl.NumberFormat('en-IE',{style:'currency',currency:'EUR'}).format(cents/100);
 function render(data){
@@ -66,22 +88,32 @@ function render(data){
   $('notice').textContent=data.mismatch?'The saved order is for another installation.':'Update Core to enable installation-specific checkout.';
   $('content').hidden=true;return;
  }
+ if(data.reordering&&!current?.reordering&&!data.order){
+  $('terms').checked=false;$('email').value='';$('plan').value='one_off';$('days').value=1;
+ }
  current=data;
  const sub=data.subscription,meter=sub?.meter;
  $('content').hidden=false;
  $('installation').textContent='Workspace · …'+data.installation;
  $('status').textContent=sub?.cancellation==='completed'?'Renewal stopped':sub?.cancellation?'Cancellation pending':sub?.active?'Active':sub?'Inactive':data.pending?'Awaiting approval':'Not subscribed';
- $('message').textContent=sub?.cancellation==='completed'?'Automatic renewal has stopped. Any remaining prepaid access is unchanged.':sub?.cancellation?'Cancellation requested. Refresh to check the latest status.':sub?.active?'Premium access is enabled for this installation.':sub?'There is no active access on this order.':'Enter your email in Iseteenindus to subscribe. No sign-in required.';
+ $('message').textContent=sub?.cancellation==='completed'?'Automatic renewal has stopped. Any remaining prepaid access is unchanged.':sub?.cancellation?'Cancellation requested. Refresh to check the latest status.':sub?.active?'Premium access is enabled for this installation.':sub?'There is no active access on this order.':'Choose a plan here. Payment details are entered on Stripe.';
  const again=sub?.canReorder&&!data.reordering;
  if(data.reordering){
   $('status').textContent='New order';
-  $('message').textContent='Complete payment in Iseteenindus. Previous invoices remain available here.';
+  $('message').textContent='Choose your next plan. Previous invoices remain available here.';
  }
  $('start').hidden=!!sub&&!again&&!data.reordering||!data.checkout;
  $('start').textContent=again?'Subscribe again':data.reordering?'Continue to checkout ↗':'Subscribe ↗';
  $('refresh').hidden=!data.checkout;
- $('approval').hidden=!!sub&&!data.reordering||!data.reference;
- $('code').textContent=data.reference||'';
+ $('order').hidden=!!sub&&!data.reordering;
+ if(!$('order').hidden){
+  if(data.order){
+   $('email').value=data.order.email;$('plan').value=data.order.mode;
+   $('days').value=data.order.days??1;$('terms').checked=true;
+  }
+  for(const field of $('order').querySelectorAll('input,select'))field.disabled=!!data.order;
+  $('start').textContent=data.payment?'Continue to Stripe ↗':data.order?'Resume checkout':'Review payment';
+ }
  $('cancel').hidden=!sub?.canCancel;
  $('confirm').hidden=true;
  $('costLabel').textContent=meter?'Current period':sub?'Billing':'Billing options';
@@ -89,6 +121,7 @@ function render(data){
  $('usage').textContent=meter?meter.completed+' full days · '+meter.accepted+' recorded':sub?'No current metered charges.':'Billed monthly for completed 24-hour days. Or prepay at €3 per day.';
  $('period').textContent=sub?.prepaidUntil?'Prepaid until '+date(sub.prepaidUntil):meter?date(meter.start)+' – '+date(meter.end):'';
  $('notice').textContent=data.pending?'Payment or approval has not been confirmed yet.':'';
+ if(!$('order').hidden)quote();
  $('stamp').textContent='Sandbox · No real payments'+(data.updated?' · Updated '+new Date(data.updated).toLocaleString('en-GB'):'');
 }
 const requests=new Map();
@@ -212,12 +245,12 @@ async function sync(){
  }catch{$('balance').hidden=false;$('balance').dataset.state='unknown';$('balance').textContent='Payment status unavailable';status.textContent='Could not refresh invoices. Saved PDFs remain in data/invoices/.'}
  finally{syncing=false}
 }
-function request(action){
+function request(action,details={}){
  if(waiting)return;
  const id=++sequence;
  waiting={id,action,timer:setTimeout(()=>done(null),30000)};
  document.querySelectorAll('button:not(.bill button)').forEach(b=>b.disabled=true);
- parent.postMessage({type:'workspace:request',id,method:action?'POST':'GET',body:action?{action,...(action==='cancel'?{confirmed:true,serviceId:current.subscription.serviceId}:action==='reorder'?{confirmed:true}:{})}:undefined},'*');
+ parent.postMessage({type:'workspace:request',id,method:action?'POST':'GET',body:action?{action,...details,...(action==='cancel'?{confirmed:true,serviceId:current.subscription.serviceId}:action==='reorder'?{confirmed:true}:{})}:undefined},'*');
 }
 // An opaque frame cannot inspect the payment window. Only the server
 // can confirm access, and a background tab should not poll the service.
@@ -245,7 +278,9 @@ function done(data){
  document.querySelectorAll('button:not(.bill button)').forEach(b=>b.disabled=false);
  if(!data){$('notice').textContent='Could not confirm the result. Refresh to check your subscription.';$('refresh').hidden=false;return}
  if(!data.unavailable&&!data.mismatch&&!data.checkout)return request('prepare');
+ payment=data.payment;
  render(data);
+ if(data.checking)return request('refresh');
  if(data.subscription)sync();
 }
 addEventListener('message',e=>{
@@ -254,9 +289,15 @@ addEventListener('message',e=>{
  done(e.data.status===200?e.data.result:null);
 });
 const external=href=>parent.postMessage({type:'workspace:external',href},'*');
-$('start').onclick=()=>current.subscription?.canReorder&&!current.reordering?request('reorder'):external(current.checkout);
+$('start').onclick=()=>{
+ if(current.subscription?.canReorder&&!current.reordering)return request('reorder');
+ if(payment)return external(payment);
+ const mode=$('plan').value;
+ if(!$('email').reportValidity()||(mode==='one_off'&&!$('days').reportValidity())||!$('terms').reportValidity())return;
+ request('checkout',{email:$('email').value,mode,days:Number($('days').value),confirmed:true});
+};
 addEventListener('message',e=>{
- if(e.source!==parent||e.data?.type!=='workspace:external-opened'||!current?.checkout||e.data.href!==current.checkout)return;
+ if(e.source!==parent||e.data?.type!=='workspace:external-opened'||!payment||e.data.href!==payment)return;
  checkUntil=Date.now()+30*60*1000;
  attempt=0;
  clearTimeout(returnTimer);
