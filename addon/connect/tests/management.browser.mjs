@@ -149,6 +149,19 @@ try{
  assert.equal(await f.locator('#balance').getAttribute('data-state'),'overdue');
  assert.equal(await f.locator('.bill[data-state=due]').count(),1);
  assert.equal(await f.locator('.bill[data-state=overdue]').count(),1);
+ const partial=async route=>{
+  const req=route.request();
+  if(req.method()!=='POST'||req.postDataJSON()?.action!=='invoices')return route.continue();
+  const response=await route.fetch();
+  const json=await response.json();
+  (json.result??json).balanceComplete=false;
+  await route.fulfill({response,json});
+ };
+ await page.route('**/api/CRUD*',partial);
+ await page.reload();
+ await f.locator('#balance').getByText(/Incomplete invoice list.*At least 2 unpaid.*7[.]35 due.*1 overdue/).waitFor();
+ assert.equal(await f.locator('#balance').getAttribute('data-state'),'unknown');
+ await page.unroute('**/api/CRUD*',partial);
  for(const width of [320,1280]){
   await page.setViewportSize({width,height:820});
   assert.ok(await f.locator('body').evaluate(el=>el.scrollWidth<=el.clientWidth+1));

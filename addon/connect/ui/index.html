@@ -197,9 +197,11 @@ async function sync(){
   const balance=$('balance');
   balance.hidden=false;
   balance.dataset.state=stale||!balanceComplete?'unknown':late?'overdue':due.length?'due':invoices.length?'clear':'empty';
-  balance.textContent=stale?'Last known status · '+(due.length?due.length+' unpaid · '+price(due.reduce((sum,b)=>sum+b.amount,0)):'Payment status unavailable'):!balanceComplete?'Payment status incomplete':due.length?
-   due.length+' unpaid · '+price(due.reduce((sum,b)=>sum+b.amount,0))+' due'+(late?' · '+late+' overdue':''):
-   invoices.length?'All paid':'No invoices yet';
+  const outstanding=due.length+' unpaid · '+price(due.reduce((sum,b)=>sum+b.amount,0))+' due'+(late?' · '+late+' overdue':'');
+  if(stale||!balanceComplete){
+   const warning=stale?'Last known status':'Incomplete invoice list';
+   balance.textContent=due.length?warning+' · '+(stale?'':'At least ')+outstanding:'Payment status unavailable · '+warning;
+  }else balance.textContent=due.length?outstanding:invoices.length?'All paid':'No invoices yet';
   if(!available)payments.replaceChildren();
   const seen=new Set();
   for(const bill of invoices){
