@@ -184,18 +184,20 @@ async function sync(){
    }
   }
   const {invoices,more,updatedAt,stale,retryAfterMs,balanceComplete}=await rpc({action:'invoices'});
-  scheduleHistory(Number.isFinite(retryAfterMs)?Math.max(1000,retryAfterMs):43200000);
+  if(!Array.isArray(invoices)||!Number.isFinite(retryAfterMs))throw Error('History unavailable');
+  scheduleHistory(Math.max(1000,retryAfterMs));
   $('historyTime').textContent=(stale?'Could not update invoices. ':'')+
    (updatedAt?'Last updated '+new Date(updatedAt).toLocaleString('en-GB')+' · ':'')+'Checked every 12 hours';
-  if(stale&&!updatedAt)throw Error('History unavailable');
-  if(!Array.isArray(invoices))throw Error('History unavailable');
+  if(stale&&!updatedAt){
+   showUnavailable();return;
+  }
   const due=invoices.filter(b=>b.status==='open'||b.status==='uncollectible');
   const overdue=b=>b.status==='uncollectible'||(b.dueAt&&b.dueAt*1000<Date.now());
   const late=due.filter(overdue).length;
   const balance=$('balance');
   balance.hidden=false;
   balance.dataset.state=stale||!balanceComplete?'unknown':late?'overdue':due.length?'due':invoices.length?'clear':'empty';
-  balance.textContent=stale||!balanceComplete?'Payment status unavailable':due.length?
+  balance.textContent=stale?'Last known status · '+(due.length?due.length+' unpaid · '+price(due.reduce((sum,b)=>sum+b.amount,0)):'Payment status unavailable'):!balanceComplete?'Payment status incomplete':due.length?
    due.length+' unpaid · '+price(due.reduce((sum,b)=>sum+b.amount,0))+' due'+(late?' · '+late+' overdue':''):
    invoices.length?'All paid':'No invoices yet';
   if(!available)payments.replaceChildren();
@@ -238,13 +240,22 @@ async function sync(){
    };
   }
   function report(){
-   status.textContent=!available?'Local archive unavailable.':!seen.size&&!local.size?'No invoices yet.':
+   status.textContent=!available?'Local archive unavailable.':!seen.size&&!local.size?(stale||!balanceComplete?'Invoice list unavailable.':'No invoices yet.'):
     (saved+local.size)+' of '+(seen.size+local.size)+' saved in data/invoices/.'+
     (more?' Older invoices are available in Iseteenindus.':'');
   }
   report();
- }catch{$('balance').hidden=false;$('balance').dataset.state='unknown';$('balance').textContent='Payment status unavailable';status.textContent='Could not refresh invoices. Saved PDFs remain in data/invoices/.'}
- finally{syncing=false}
+ }catch{
+  scheduleHistory(43200000);
+  $('historyTime').textContent='Use Refresh to retry. Next automatic check in 12 hours.';
+  showUnavailable();
+ }finally{syncing=false}
+ function showUnavailable(){
+  $('balance').hidden=false;
+  $('balance').dataset.state='unknown';
+  $('balance').textContent='Payment status unavailable';
+  status.textContent='Could not refresh invoices. Saved PDFs remain in data/invoices/.';
+ }
 }
 function request(action,details={}){
  if(waiting)return;

@@ -101,12 +101,15 @@ try{
  await page.reload();
  await f.getByText('Could not refresh invoices.',{exact:false}).waitFor();
  assert.equal(await f.locator('.bill').count(),1);
+ assert.equal(await f.locator('#balance').getAttribute('data-state'),'unknown');
+ assert.match(await f.locator('#historyTime').innerText(),/Next automatic check in 12 hours/);
  assert.equal(await f.getByText('in_OLDER.pdf').count(),0);
  const offline=page.waitForEvent('download');
  await f.locator('.bill').filter({hasText:'in_ABC.pdf'}).getByRole('button').click();
  assert.equal((await offline).suggestedFilename(),'in_ABC.pdf');
  await page.unroute('**/api/CRUD*',unavailable);
- await page.reload();
+ await f.locator('#refresh').click();
+ await f.locator('#balance').getByText('All paid',{exact:true}).waitFor();
  await f.getByText('1 of 1 saved',{exact:false}).waitFor();
  assert.equal(await f.locator('.bill').count(),1);
  assert.match(await f.locator('.bill').first().innerText(),/TEST-2026-01/);
