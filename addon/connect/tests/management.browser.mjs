@@ -14,7 +14,7 @@ process.env.NODE_OPTIONS='--import='+new URL('./catalogue-fixture.mjs',import.me
 process.env.CORE_CATALOGUE_TEST_ENDPOINT='https://iseteenindus.oux.ee/@_account/connect/order';
 const fixture=await workMailRuntime(),browser=await chromium.launch();
 try{
- const path=resolve(process.env.CORE_DATA_PATH,'test-addon');fs.cpSync(fileURLToPath(new URL('../',import.meta.url)),path,{recursive:true});fs.writeFileSync(path+'/api/fixture.mjs',`import {manage as handler} from './manage.mjs';export const manage=ctx=>handler({...ctx,fetch:async(url,request)=>{const {operation}=JSON.parse(request.body);return Response.json({test_mode:true,...(operation==='packages'?{packages:['fixture']}:operation==='pdf'?{base64:Buffer.from('%PDF-1.7\\n%%EOF').toString('base64'),id:'in_ABC'}:operation==='invoices'?{invoices:[{id:'in_ABC',number:'TEST-2026-01',pdf:true,amount:300,paidAt:1700000000}]}:{serviceId:'sub_X',active:true,canCancel:operation!=='cancel',cancellation:operation==='cancel'?'requested':null,mode:'recurring',meter:{amount:600,completed:6,accepted:6,start:1700000000,end:1703000000}})})}});`);const manifest=JSON.parse(fs.readFileSync(path+'/manifest.json'));
+ const path=resolve(process.env.CORE_DATA_PATH,'type_packages','connect-test','code');fs.cpSync(fileURLToPath(new URL('../',import.meta.url)),path,{recursive:true});fs.writeFileSync(path+'/api/fixture.mjs',`import {manage as handler} from './manage.mjs';export const manage=ctx=>handler({...ctx,fetch:async(url,request)=>{const {operation}=JSON.parse(request.body);return Response.json({test_mode:true,...(operation==='packages'?{packages:['fixture']}:operation==='pdf'?{base64:Buffer.from('%PDF-1.7\\n%%EOF').toString('base64'),id:'in_ABC'}:operation==='invoices'?{invoices:[{id:'in_ABC',number:'TEST-2026-01',pdf:true,amount:300,paidAt:1700000000}]}:{serviceId:'sub_X',active:true,canCancel:operation!=='cancel',cancellation:operation==='cancel'?'requested':null,mode:'recurring',meter:{amount:600,completed:6,accepted:6,start:1700000000,end:1703000000}})})}});`);const manifest=JSON.parse(fs.readFileSync(path+'/manifest.json'));
  manifest.ui.data.entry='api/fixture.mjs';const registry=readExtensionRegistry();
  registry.installed.push({instance_id:'connect-test',manifest,installed_path:path,enabled:true,runtime_status:'ready',source:{type:'github',verified_owner:'osauhing-x',repository:'https://github.com/Osauhing-X/workspace_public_bundles',branch:'dev/connect-management',path:'addon/connect'}});
  saveExtensionRegistry(registry);
@@ -23,8 +23,9 @@ try{
  const [name,value]=fixture.cookie.split('=');
  await page.context().addCookies([{name,value,url:fixture.origin}]);
  page.setDefaultTimeout(5000);
- page.on('pageerror',err=>console.log(err.message));
- page.on('response',async r=>{if(r.status()>=400)console.log(r.status(),new URL(r.url()).pathname)});
+ const errors=[];
+ page.on('pageerror',err=>errors.push(err.message));
+ page.on('response',async r=>{if(r.status()>=400)errors.push(r.status()+' '+new URL(r.url()).pathname)});
  await page.goto(fixture.origin+'/addons/connect-test?tab=addon');
  const f=page.frameLocator('iframe[title="Connect"]').first();
  try{
@@ -97,6 +98,7 @@ try{
  if(!await summary.evaluate(el=>el.open))await summary.locator('summary').first().click();
  await page.getByRole('link',{name:'View',exact:true}).waitFor();
  assert.equal(await page.getByRole('button',{name:'Install',exact:true}).count(),0);
+ assert.deepEqual(errors,[]);
  console.log('checkout, embedded admin view, reload and widths PASS');
  }catch(e){console.log((await page.locator('body').innerText()).slice(-680));for(const frame of page.frames().slice(1))console.log((await frame.locator('body').innerText()).slice(0,180));throw e;}
 }finally{await browser.close();await fixture.stop()}
