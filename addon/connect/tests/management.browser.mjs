@@ -14,7 +14,7 @@ process.env.NODE_OPTIONS='--import='+new URL('./catalogue-fixture.mjs',import.me
 process.env.CORE_CATALOGUE_TEST_ENDPOINT='https://iseteenindus.oux.ee/@_account/connect/order';
 const fixture=await workMailRuntime(),browser=await chromium.launch();
 try{
- const path=resolve(process.env.CORE_DATA_PATH,'type_packages','connect-test','code');fs.cpSync(fileURLToPath(new URL('../',import.meta.url)),path,{recursive:true});fs.writeFileSync(path+'/api/fixture.mjs',`import {manage as handler} from './manage.mjs';export const manage=ctx=>handler({...ctx,fetch:async(url,request)=>{const {operation}=JSON.parse(request.body);return Response.json({test_mode:true,...(operation==='packages'?{packages:['fixture']}:operation==='pdf'?{base64:Buffer.from('%PDF-1.7\\n%%EOF').toString('base64'),id:'in_ABC'}:operation==='invoices'?{invoices:[{id:'in_ABC',number:'TEST-2026-01',pdf:true,amount:300,paidAt:1700000000}]}:{serviceId:'sub_X',active:true,canCancel:operation!=='cancel',cancellation:operation==='cancel'?'requested':null,mode:'recurring',meter:{amount:600,completed:6,accepted:6,start:1700000000,end:1703000000}})})}});`);const manifest=JSON.parse(fs.readFileSync(path+'/manifest.json'));
+ const path=resolve(process.env.CORE_DATA_PATH,'type_packages','connect-test','code');fs.cpSync(fileURLToPath(new URL('../',import.meta.url)),path,{recursive:true});fs.writeFileSync(path+'/api/fixture.mjs',`import {manage as handler} from './manage.mjs';export const manage=ctx=>handler({...ctx,fetch:async(url,request)=>{const {operation}=JSON.parse(request.body);if(operation==='status'&&['requested','completed'].includes(ctx.payload.state.subscription?.cancellation)&&!ctx.payload.state.pendingSecret)return Response.json({test_mode:true,active:false,mode:'inactive',canCancel:false,canReorder:true,cancellation:'completed'});return Response.json({test_mode:true,...(operation==='packages'?{packages:['fixture']}:operation==='pdf'?{base64:Buffer.from('%PDF-1.7\\n%%EOF').toString('base64'),id:'in_ABC'}:operation==='invoices'?{invoices:[{id:'in_ABC',number:'TEST-2026-01',pdf:true,amount:300,paidAt:1700000000}]}:{serviceId:'sub_X',active:true,canCancel:operation!=='cancel',cancellation:operation==='cancel'?'requested':null,mode:'recurring',meter:{amount:600,completed:6,accepted:6,start:1700000000,end:1703000000}})})}});`);const manifest=JSON.parse(fs.readFileSync(path+'/manifest.json'));
  manifest.ui.data.entry='api/fixture.mjs';const registry=readExtensionRegistry();
  registry.installed.push({instance_id:'connect-test',manifest,installed_path:path,enabled:true,runtime_status:'ready',source:{type:'github',verified_owner:'osauhing-x',repository:'https://github.com/Osauhing-X/workspace_public_bundles',branch:'dev/connect-management',path:'addon/connect'}});
  saveExtensionRegistry(registry);
@@ -71,14 +71,15 @@ try{
  await page.route('**/api/CRUD*',unavailable);
  await page.reload();
  await f.getByText('Could not refresh invoices.',{exact:false}).waitFor();
- assert.equal(await f.locator('.bill').count(),2);
+ assert.equal(await f.locator('.bill').count(),1);
+ assert.equal(await f.getByText('in_OLDER.pdf').count(),0);
  const offline=page.waitForEvent('download');
  await f.locator('.bill').filter({hasText:'in_ABC.pdf'}).getByRole('button').click();
  assert.equal((await offline).suggestedFilename(),'in_ABC.pdf');
  await page.unroute('**/api/CRUD*',unavailable);
  await page.reload();
- await f.getByText('2 of 2 saved',{exact:false}).waitFor();
- assert.equal(await f.locator('.bill').count(),2);
+ await f.getByText('1 of 1 saved',{exact:false}).waitFor();
+ assert.equal(await f.locator('.bill').count(),1);
  assert.match(await f.locator('.bill').first().innerText(),/TEST-2026-01/);
  await f.locator('#cancel').click();
  await f.locator('#keep').click();
@@ -92,6 +93,20 @@ try{
   assert.ok(await f.locator('body').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   if(process.env.UI_CAPTURE)await f.locator('main').screenshot({path:process.env.UI_CAPTURE+'/connect-billing-'+width+'.png'});
  }
+ await f.locator('#refresh').click();
+ await page.mouse.move(1100,600);
+ const openSidebar=page.locator('#workspace-side-shell .sidebar-close');
+ if(await openSidebar.isVisible())await openSidebar.click();
+ await f.getByText('Subscribe again',{exact:true}).click();
+ await f.getByText('New order',{exact:true}).waitFor();
+ const replacement=await f.locator('#code').innerText();
+ assert.notEqual(replacement,code);
+ await page.reload();
+ await f.getByText('New order',{exact:true}).waitFor();
+ assert.equal(await f.locator('#code').innerText(),replacement);
+ await f.getByText('1 of 1 saved',{exact:false}).waitFor();
+ await f.locator('#refresh').click();
+ await f.locator('#status').getByText('Active',{exact:true}).waitFor();
  await page.route('**/api/connect-library/catalogue',route=>route.fulfill({json:[{id:'fixture',kind:'module',version:'1.0.0',name:'Fixture',tier:'premium',description:'Synthetic module'}]}));
  await page.setViewportSize({width:Number(process.env.RELEASE_WIDTH||1920),height:820});
  await page.mouse.move(1600,500);

@@ -45,3 +45,59 @@ test('only host operations can prepare an installation-specific archive request'
  assert.equal(result.headers.authorization,'Bearer '+secret);
  assert.deepEqual(JSON.parse(result.body),{installationId:id,operation:'archive',packageId:'fixture'});
 });
+
+test('renewal checks expiry and keeps the previous invoice grant until approval',async()=>{
+ const id='A'.repeat(43),old='B'.repeat(43);
+ let state={installation:id,secret:old},approved=false,active=false;
+ const fetch=async(_,request)=>{
+  const {operation}=JSON.parse(request.body);
+  const original=request.headers.authorization==='Bearer '+old;
+  if(operation==='invoices'){
+   assert.ok(original);
+   return Response.json({test_mode:true,invoices:[{id:'in_1'}]});
+  }
+  if(!original){
+   assert.equal(request.headers.authorization,'Bearer '+state.pendingSecret);
+   if(!approved)return new Response(null,{status:403});
+  }
+  const enabled=active||!original;
+  return Response.json({test_mode:true,active:enabled,mode:enabled?'recurring':'inactive',canCancel:enabled,canReorder:!enabled});
+ };
+ async function run(action,confirmed){
+  const out=await manage({payload:{operation:'write',state,installation_id:id,body:{action,confirmed}},fetch});
+  if(out.state)state=out.state;
+  for(const key of [old,state.pendingSecret,state.secret].filter(Boolean))assert.ok(!JSON.stringify(out.result).includes(key));
+  return out.result;
+ }
+ const previous=await run('refresh');
+ await assert.rejects(run('reorder'));
+ active=true;
+ await assert.rejects(run('reorder',true));
+ active=false;
+ const next=await run('reorder',true),fresh=state.pendingSecret;
+ assert.notEqual(next.reference,previous.reference);
+ assert.equal((await run('refresh')).pending,true);
+ assert.equal((await run('invoices')).invoices[0].id,'in_1');
+ await assert.rejects(run('reorder',true));
+ approved=true;
+ assert.equal((await run('refresh')).subscription.active,true);
+ assert.equal(state.secret,fresh);
+ assert.equal(state.pendingSecret,undefined);
+});
+
+test('local PDF requires a matching installation, provider invoice ID and file content',async()=>{
+ const id='A'.repeat(43),invoiceId='in_ABC',base64=Buffer.from('%PDF-1.7\n%%EOF').toString('base64');
+ let state={secret:'B'.repeat(43),installation:id,subscription:{}};
+ async function run(body,installation_id=id){
+  const output=await manage({payload:{operation:'write',body,state,installation_id},fetch:async()=>Response.json({test_mode:true,id:invoiceId,base64})});
+  if(output.state)state=output.state;
+  return output.result;
+ }
+ const local={action:'verify-local',invoiceId,base64};
+ assert.equal((await run(local)).verified,false);
+ await run({action:'pdf',invoiceId});
+ assert.equal((await run(local)).verified,true);
+ assert.equal((await run({...local,invoiceId:'in_OTHER'})).verified,false);
+ assert.equal((await run({...local,base64:'JVBERi0xLjU='})).verified,false);
+ assert.deepEqual(await run(local,'C'.repeat(43)),{mismatch:true});
+});

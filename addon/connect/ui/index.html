@@ -47,7 +47,7 @@ code{font-size:16px;letter-spacing:.11em;display:inline-block;margin-top:14px}
 </section>
 <section><div class="eyebrow" id="costLabel">Billing options</div><div class="price" id="cost"></div><p id="usage"></p><p id="period"></p></section>
 </div>
-<section><div class="row"><div><h2>Invoices and payments</h2><p>Use your verified subscription email to see your full billing history in Iseteenindus.</p></div><button id="invoices">Open Iseteenindus ↗</button></div>
+<section><div class="row"><div><h2>Invoices and payments</h2><p>Only invoices for this Workspace are shown here. For other installations, sign in to Iseteenindus.</p></div><button id="invoices">Open Iseteenindus ↗</button></div>
 <p role="status" id="archive"></p><div id="payments"></div></section>
 <p><small id="stamp"></small></p></div></main>
 <script>
@@ -66,9 +66,15 @@ function render(data){
  $('installation').textContent='Workspace · …'+data.installation;
  $('status').textContent=sub?.cancellation==='completed'?'Renewal stopped':sub?.cancellation?'Cancellation pending':sub?.active?'Active':sub?'Inactive':data.pending?'Awaiting approval':'Not subscribed';
  $('message').textContent=sub?.cancellation==='completed'?'Automatic renewal has stopped. Any remaining prepaid access is unchanged.':sub?.cancellation?'Cancellation requested. Refresh to check the latest status.':sub?.active?'Premium access is enabled for this installation.':sub?'There is no active access on this order.':'Enter your email in Iseteenindus to subscribe. No sign-in required.';
- $('start').hidden=!!sub||!data.checkout;
+ const again=sub?.canReorder&&!data.reordering;
+ if(data.reordering){
+  $('status').textContent='New order';
+  $('message').textContent='Complete payment in Iseteenindus. Previous invoices remain available here.';
+ }
+ $('start').hidden=!!sub&&!again&&!data.reordering||!data.checkout;
+ $('start').textContent=again?'Subscribe again':data.reordering?'Continue to checkout ↗':'Subscribe ↗';
  $('refresh').hidden=!data.checkout;
- $('approval').hidden=!!sub||!data.reference;
+ $('approval').hidden=!!sub&&!data.reordering||!data.reference;
  $('code').textContent=data.reference||'';
  $('cancel').hidden=!sub?.canCancel;
  $('confirm').hidden=true;
@@ -91,7 +97,9 @@ function rpc(body,resource){
 const file=body=>rpc(body,'files');
 async function download(path){
  const {base64}=await file({operation:'read',path});
- if(!base64.startsWith('JVBERi0'))throw Error('Invalid file');
+ const invoiceId=path.split('/').pop().slice(0,-4);
+ const check=await rpc({action:'verify-local',invoiceId,base64});
+ if(!check.verified||!base64.startsWith('JVBERi0'))throw Error('Invalid file');
  const blob=new Blob([Uint8Array.from(atob(base64),c=>c.charCodeAt(0))],{type:'application/pdf'});
  const link=document.createElement('a');
  link.href=URL.createObjectURL(blob);link.download=path.split('/').pop();link.click();
@@ -119,7 +127,9 @@ async function sync(){
   }
   if(available){
    payments.replaceChildren();
+   const known=new Set(current.savedInvoices??[]);
    for(const name of files){
+    if(!known.has(name.slice(0,-4)))continue;
     const row=document.createElement('div'),label=document.createElement('div'),source=document.createElement('small'),button=document.createElement('button');
     row.className='bill';label.textContent=name;source.textContent='Local copy';
     enable(button,directory+'/'+name);
@@ -141,10 +151,13 @@ async function sync(){
    local.get(name)?.remove();local.delete(name);
    payments.insertBefore(row,local.values().next().value??null);
    try{
-    if(!files.has(name)){
+    if(!files.has(name)||!current.savedInvoices?.includes(bill.id)){
      if(!available||!bill.pdf)throw Error('Unavailable');
      const {base64}=await rpc({action:'pdf',invoiceId:bill.id});
-     await file({operation:'write',path,base64,createOnly:true});
+     if(files.has(name)){
+      const previous=await file({operation:'read',path});
+      if(previous.base64!==base64)throw Error('Unexpected local file');
+     }else await file({operation:'write',path,base64,createOnly:true});
     }
     saved++;enable(button,path);
    }catch{button.textContent='PDF not saved'}
@@ -160,26 +173,26 @@ function request(action){
  const id=++sequence;
  waiting={id,action,timer:setTimeout(()=>done(null),30000)};
  document.querySelectorAll('button:not(.bill button)').forEach(b=>b.disabled=true);
- parent.postMessage({type:'workspace:request',id,method:action?'POST':'GET',body:action?{action,...(action==='cancel'?{confirmed:true,serviceId:current.subscription.serviceId}:{})}:undefined},'*');
+ parent.postMessage({type:'workspace:request',id,method:action?'POST':'GET',body:action?{action,...(action==='cancel'?{confirmed:true,serviceId:current.subscription.serviceId}:action==='reorder'?{confirmed:true}:{})}:undefined},'*');
 }
 // An opaque frame cannot inspect the payment window. Only the server
 // can confirm access, and a background tab should not poll the service.
 let returnTimer,checkUntil=0,attempt=0;
 function checkReturn(){
  clearTimeout(returnTimer);
- if(!checkUntil||Date.now()>checkUntil||current?.subscription||document.hidden)return;
+ if(!checkUntil||Date.now()>checkUntil||(current?.subscription&&!current.reordering)||document.hidden)return;
  if(!waiting)request('refresh');
  else returnTimer=setTimeout(checkReturn,500);
 }
 function resumeCheck(){
- if(!document.hidden&&checkUntil&&!current?.subscription)checkReturn();
+ if(!document.hidden&&checkUntil&&(!current?.subscription||current.reordering))checkReturn();
 }
 document.addEventListener('visibilitychange',resumeCheck);
 window.addEventListener('focus',resumeCheck);
 function done(data){
  const action=waiting.action;
  clearTimeout(waiting.timer);waiting=null;
- if(data?.subscription){
+ if(data?.subscription&&!data.reordering){
   checkUntil=0;clearTimeout(returnTimer);
  }else if(checkUntil&&action==='refresh'&&Date.now()<checkUntil){
   clearTimeout(returnTimer);
@@ -197,7 +210,7 @@ addEventListener('message',e=>{
  done(e.data.status===200?e.data.result:null);
 });
 const external=href=>parent.postMessage({type:'workspace:external',href},'*');
-$('start').onclick=()=>external(current.checkout);
+$('start').onclick=()=>current.subscription?.canReorder&&!current.reordering?request('reorder'):external(current.checkout);
 addEventListener('message',e=>{
  if(e.source!==parent||e.data?.type!=='workspace:external-opened'||!current?.checkout||e.data.href!==current.checkout)return;
  checkUntil=Date.now()+30*60*1000;
