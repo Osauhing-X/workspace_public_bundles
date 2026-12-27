@@ -105,19 +105,19 @@ async function download(path){
  link.href=URL.createObjectURL(blob);link.download=path.split('/').pop();link.click();
  setTimeout(()=>URL.revokeObjectURL(link.href),10000);
 }
-let syncing=false;
+let syncing=false,saving=false;
 async function sync(){
- if(syncing)return;
+ if(syncing||saving)return;
  syncing=true;
  const status=$('archive'),payments=$('payments');
  status.textContent='Checking paid invoices…';
  try{
   const directory='invoices';
-  let saved=0,files=new Set(),available=true;
+  let folder=false,saved=0,files=new Set(),available=true;
   try{
    const root=await file({operation:'list',path:''});
-   if(!root.result.some(row=>row.name===directory))await file({operation:'mkdir',path:directory});
-   files=new Set((await file({operation:'list',path:directory})).result.filter(row=>!row.directory&&/^in_[a-zA-Z0-9]{1,100}\.pdf$/.test(row.name)).map(row=>row.name));
+   folder=root.result.some(row=>row.name===directory&&row.directory);
+   if(folder)files=new Set((await file({operation:'list',path:directory})).result.filter(row=>!row.directory&&/^in_[a-zA-Z0-9]{1,100}\.pdf$/.test(row.name)).map(row=>row.name));
   }catch{available=false}
   const local=new Map();
   function enable(button,path){
@@ -146,25 +146,40 @@ async function sync(){
    const name=bill.id+'.pdf',path=directory+'/'+name;
    const row=document.createElement('div'),label=document.createElement('div'),time=document.createElement('small'),amount=document.createElement('strong'),button=document.createElement('button');
    row.className='bill';label.textContent=bill.number;time.textContent=date(bill.paidAt);label.append(time);
-   amount.textContent=price(bill.amount);button.disabled=true;button.textContent='Saving…';
+   amount.textContent=price(bill.amount);
    row.append(label,amount,button);
    local.get(name)?.remove();local.delete(name);
    payments.insertBefore(row,local.values().next().value??null);
-   try{
-    if(!files.has(name)||!current.savedInvoices?.includes(bill.id)){
-     if(!available||!bill.pdf)throw Error('Unavailable');
+   if(files.has(name)&&current.savedInvoices?.includes(bill.id)){
+    saved++;enable(button,path);continue;
+   }
+   button.textContent=bill.pdf?'Save PDF':'PDF unavailable';
+   button.disabled=!available||!bill.pdf;
+   button.setAttribute('aria-label','Save PDF '+bill.number);
+   button.onclick=async()=>{
+    if(saving||waiting)return;
+    saving=true;
+    button.disabled=true;button.textContent='Saving…';
+    try{
      const {base64}=await rpc({action:'pdf',invoiceId:bill.id});
+     if(!folder){await file({operation:'mkdir',path:directory});folder=true}
      if(files.has(name)){
       const previous=await file({operation:'read',path});
       if(previous.base64!==base64)throw Error('Unexpected local file');
      }else await file({operation:'write',path,base64,createOnly:true});
-    }
-    saved++;enable(button,path);
-   }catch{button.textContent='PDF not saved'}
+     files.add(name);saved++;enable(button,path);report();
+    }catch{
+     button.disabled=false;button.textContent='Save PDF';
+     status.textContent='Could not save this invoice. Refresh and retry. Existing files are unchanged.';
+    }finally{saving=false}
+   };
   }
-  if(!seen.size&&!local.size){status.textContent=available?'No paid invoices yet.':'Local archive unavailable.';return}
-  status.textContent=(saved+local.size)+' of '+(seen.size+local.size)+' saved in data/invoices/.'+
+  function report(){
+   status.textContent=!available?'Local archive unavailable.':!seen.size&&!local.size?'No paid invoices yet.':
+    (saved+local.size)+' of '+(seen.size+local.size)+' saved in data/invoices/.'+
     (more?' Older invoices are available in Iseteenindus.':'');
+  }
+  report();
  }catch{status.textContent='Could not refresh invoices. Saved PDFs remain in data/invoices/.'}
  finally{syncing=false}
 }

@@ -23,6 +23,7 @@ try{
  const [name,value]=fixture.cookie.split('=');
  await page.context().addCookies([{name,value,url:fixture.origin}]);
  page.setDefaultTimeout(5000);
+ page.setDefaultNavigationTimeout(20000);
  const errors=[];
  page.on('pageerror',err=>errors.push(err.message));
  page.on('response',async r=>{if(r.status()>=400)errors.push(r.status()+' '+new URL(r.url()).pathname)});
@@ -56,8 +57,14 @@ try{
  const [popup]=await Promise.all([page.context().waitForEvent('page'),anchor.click()]);
  await popup.close();
  await page.bringToFront();
- await f.getByText('1 of 1 saved',{exact:false}).waitFor({timeout:12000});
+ await f.getByText('0 of 1 saved',{exact:false}).waitFor({timeout:12000});
  const saved=resolve(process.env.CORE_DATA_PATH,'type_packages/connect-test/data/invoices/in_ABC.pdf');
+ assert.equal(fs.existsSync(saved),false);
+ await page.reload();
+ await f.getByText('0 of 1 saved',{exact:false}).waitFor();
+ assert.equal(fs.existsSync(saved),false);
+ await f.getByRole('button',{name:'Save PDF TEST-2026-01'}).click();
+ await f.getByText('1 of 1 saved',{exact:false}).waitFor();
  assert.equal(fs.readFileSync(saved,'utf8'),'%PDF-1.7\n%%EOF');
  const download=page.waitForEvent('download');await f.getByText('Download PDF',{exact:false}).click();
  assert.equal((await download).suggestedFilename(),'in_ABC.pdf');
