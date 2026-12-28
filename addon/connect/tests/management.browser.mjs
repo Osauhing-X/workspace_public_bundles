@@ -149,6 +149,15 @@ try{
  assert.equal(await f.locator('#balance').getAttribute('data-state'),'overdue');
  assert.equal(await f.locator('.bill[data-state=due]').count(),1);
  assert.equal(await f.locator('.bill[data-state=overdue]').count(),1);
+ for(const width of [320,1280]){
+  await page.setViewportSize({width,height:820});
+  await page.waitForTimeout(300);
+  assert.ok(await f.locator('.overview').evaluate(el=>{
+   const {right,bottom}=el.getBoundingClientRect();
+   return right<=innerWidth && bottom<360 && bottom<=document.querySelector('.grid').getBoundingClientRect().top && el.scrollWidth<=el.clientWidth+1;
+  }));
+  if(process.env.UI_CAPTURE)await f.locator('main').screenshot({path:process.env.UI_CAPTURE+'/connect-overdue-'+width+'.png'});
+ }
  let oldOrderOffline=true;
  const partial=async route=>{
   const req=route.request();

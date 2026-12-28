@@ -33,9 +33,12 @@ code{font-size:16px;letter-spacing:.11em;display:inline-block;margin-top:14px}
 .bill small{display:block;color:var(--muted)}
 .bill button{min-height:34px;padding:6px 10px}
 @media(max-width:500px){.bill{grid-template-columns:1fr auto}.bill button{grid-column:1/-1}}
-#balance{display:inline-flex;align-items:center;gap:8px;margin-top:12px;padding:6px 10px;border-radius:6px;font-size:14px;font-weight:650;background:var(--tint);color:var(--gold)}
+.overview{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;color:var(--muted)}
+.overview:has(#balance[hidden]){display:none}
+.overview{margin-top:16px}
+#balance{display:inline-flex;align-items:center;gap:8px;padding:6px 10px;border-radius:6px;font-size:14px;font-weight:650;background:var(--tint);color:var(--gold)}
 #balance[hidden]{display:none}
-#balance:before{content:'';background:currentColor;border-radius:50%;width:7px;height:7px}
+#balance:before{flex:none;content:'';background:currentColor;border-radius:50%;width:7px;height:7px}
 #balance[data-state=clear]{color:light-dark(#11663f,#83e4b7);background:light-dark(#e6f7ed,#123529)}
 #balance[data-state=overdue],.bill[data-state=overdue] strong{color:light-dark(#9e211c,#ffaaa5);background:light-dark(#ffefee,#431e1d)}
 .bill[data-state=due] strong{color:var(--gold)}
@@ -51,6 +54,7 @@ code{font-size:16px;letter-spacing:.11em;display:inline-block;margin-top:14px}
 <header><div><div class="eyebrow" id="installation">Workspace</div><h1>Connect Premium</h1></div><button id="refresh" hidden>↻ Refresh</button></header>
 <p id="notice" role="status">Loading subscription…</p>
 <div id="content" hidden>
+<div class="overview"><div id="balance" role="status" hidden></div><small id="historyTime"></small></div>
 <div class="grid">
 <section><div class="row"><h2>Subscription</h2><span class="pill" id="status"></span></div>
 <p id="message"></p>
@@ -65,8 +69,8 @@ code{font-size:16px;letter-spacing:.11em;display:inline-block;margin-top:14px}
 </section>
 <section><div class="eyebrow" id="costLabel">Billing options</div><div class="price" id="cost"></div><p id="usage"></p><p id="period"></p></section>
 </div>
-<section><div class="row"><div><h2>Invoices and payments</h2><div id="balance" role="status" hidden></div><p>Unpaid invoices and the five latest payments for this Workspace. For other installations, sign in to Iseteenindus.</p></div><button id="invoices">Open Iseteenindus ↗</button></div>
-<p><small id="historyTime"></small></p><p role="status" id="archive"></p><div id="payments"></div></section>
+<section><div class="row"><div><h2>Invoices and payments</h2><p>Unpaid invoices and the five latest payments for this Workspace. For other installations, sign in to Iseteenindus.</p></div><button id="invoices">Open Iseteenindus ↗</button></div>
+<p role="status" id="archive"></p><div id="payments"></div></section>
 <p><small id="stamp"></small></p></div></main>
 <script>
 const $=id=>document.getElementById(id);
@@ -301,7 +305,7 @@ function done(data){
  payment=data.payment;
  render(data);
  if(data.checking)return request('refresh');
- if(data.subscription)sync();
+ if(data.subscription)sync();else $('balance').hidden=true;
 }
 addEventListener('message',e=>{
  if(e.source===parent&&e.data?.type==='workspace:response'&&requests.has(e.data.id)){requests.get(e.data.id)(e.data);return}
