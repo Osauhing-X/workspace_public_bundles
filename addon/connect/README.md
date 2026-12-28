@@ -2,12 +2,18 @@
 
 Use the verified Osaühing X public bundle in Workspace. This preview requires Core support for installation references and external link confirmation, plus the Iseteenindus guest management API. The payment environment is sandbox only.
 
-1. Enable Connect and choose **Subscribe**. Confirm that the destination is iseteenindus.oux.ee.
-2. Enter a subscription email, choose recurring billing or prepaid days and complete checkout. No account login is required.
-3. Approve management only if the reference matches your own Connect panel. The payment tab closes after approval where the browser permits it. Return to the original tab if necessary. Connect rechecks automatically for up to 30 minutes. Use **Refresh** to retry later.
-4. Check the current period, review payments or stop renewal. A request remains pending until billing processing confirms it. Prepaid time remains available.
+## Subscribe and manage
 
-Only paid invoices for this order are eligible. The latest 100 are checked when refreshing. PDFs up to 512 KiB are archived under the installed add-on’s `data/invoices/` directory. Failed or oversized downloads stay available through Iseteenindus.
+1. Enable Connect, enter the billing email and select monthly billing or prepaid days. Review the price and confirm the terms.
+2. Select **Review payment**, then **Continue to Stripe**. Confirm the checkout.stripe.com destination in Core. Check the installation reference before paying. No Iseteenindus sign-in or separate Workspace linking is needed.
+3. Return to the original Connect tab. The payment tab uses a temporary Iseteenindus return page to close itself where supported. Connect checks for confirmation for up to 30 minutes. Use **Refresh** if you return later.
+4. To end recurring billing, choose **Stop renewal** and confirm. Check the status again if cancellation is pending. Paid access remains available until the end of the paid period.
+
+## Invoices and payments
+
+Connect checks invoice history when opened and every 12 hours while open. Reopening within 12 hours uses the saved result. The balance shows overdue and unpaid amounts or confirms that all invoices are paid. An incomplete or stale result does not confirm payment.
+
+This installation shows outstanding invoices and the five most recent payments across its retained orders. Choose **Save PDF** to store a copy under the installed add-on’s `data/invoices/` directory. Choose **Download PDF** for a browser copy. PDFs are never saved automatically. The local limit is 512 KiB per PDF. Use Iseteenindus for larger files, older invoices or other installations.
 
 The verified email account can also manage orders in [Iseteenindus](https://iseteenindus.oux.ee/@/connect). Do not share the package state or copy it to a different installation. Discovery and package installation are separate operations.
 
