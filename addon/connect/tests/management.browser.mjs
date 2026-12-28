@@ -78,7 +78,7 @@ try{
  await f.getByText('0 of 1 saved',{exact:false}).waitFor({timeout:12000});
  await f.getByText('All paid',{exact:true}).waitFor();
  const history=await f.locator('#historyTime').innerText();
- assert.match(history,/Last updated .*Checked every 12 hours/);
+ assert.match(history,/Last complete check .*Checked every 12 hours/);
  const saved=resolve(process.env.CORE_DATA_PATH,'type_packages/connect-test/data/invoices/in_ABC.paid.pdf');
  assert.equal(fs.existsSync(saved),false);
  await page.reload();
@@ -216,7 +216,15 @@ try{
  };
  await page.route('**/api/CRUD*',partial);
  await page.reload();
- await f.locator('#balance').getByText(/Partial update.*2 unpaid/).waitFor();
+ await f.locator('#balance').getByText(/Partial update.*1 unpaid.*5[.]00 due.*2[.]35 previously due/).waitFor();
+ assert.doesNotMatch(await f.locator('#balance').innerText(),/7[.]35|overdue/);
+ assert.equal(await f.locator('.bill').filter({hasText:'TEST-DUE'}).getAttribute('data-state'),'unknown');
+ assert.match(await f.locator('#historyTime').innerText(),/Last complete check/);
+ for(const width of [320,1280]){
+  await page.setViewportSize({width,height:820});
+  assert.ok(await f.locator('.overview').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  if(process.env.SCREEN_DIR)await f.locator('.overview').screenshot({path:resolve(process.env.SCREEN_DIR,'partial-'+width+'.png')});
+ }
  assert.equal(await f.locator('#balance').getAttribute('data-state'),'unknown');
  await f.locator('.bill').filter({hasText:'TEST-DUE'}).getByText(/Last known status/).waitFor();
  assert.equal(await f.locator('.bill').filter({hasText:'Last known status'}).count(),1);

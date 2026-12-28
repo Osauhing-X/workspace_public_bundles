@@ -185,12 +185,14 @@ test('renewal combines five latest payments and outstanding invoices across gran
  const history=await run({action:'invoices'});
  assert.deepEqual(history.invoices.map(row=>row.id),['in_due','in_new0','in_old0','in_new1','in_old1','in_new2']);
  assert.ok(history.more&&history.balanceComplete);
+ assert.equal(history.lastCompleteAt,history.updatedAt);
  await run({action:'invoices'});
  assert.equal(calls,2);
  assert.equal((await run({action:'pdf',invoiceId:'in_due'})).base64,'JVBERi0=');
  offline=true;state.invoiceHistory.checkedAt=0;
  const stale=await run({action:'invoices'});
  assert.ok(stale.partial&&!stale.balanceComplete);
+ assert.equal(stale.lastCompleteAt,history.updatedAt);
  assert.deepEqual(stale.staleIds,['in_due','in_old0','in_old1']);
  assert.deepEqual(stale.invoices.map(row=>row.id),['in_recent',...history.invoices.map(row=>row.id)]);
  assert.equal(state.invoiceOwners.in_due,1);
@@ -201,6 +203,7 @@ test('renewal combines five latest payments and outstanding invoices across gran
  state.invoiceHistory.checkedAt=0;offline=false;
  const recovered=await run({action:'invoices'});
  assert.ok(!recovered.partial&&recovered.balanceComplete);
+ assert.equal(recovered.lastCompleteAt,recovered.updatedAt);
  assert.deepEqual(recovered.invoices,history.invoices);
 });
 

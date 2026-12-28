@@ -126,6 +126,8 @@ export async function manage({payload,fetch}){
   }catch{
    next={invoices:cache?.invoices??[],more:cache?.more??false,checkedAt:now,updatedAt:cache?.updatedAt??null,stale:true};
   }
+  next.lastCompleteAt=next.balanceComplete?now:
+   cache?.lastCompleteAt??(cache?.balanceComplete&&!cache.stale?cache.updatedAt:null);
   return {state:{...state,invoiceHistory:next,...(!next.stale?{invoiceOwners:Object.fromEntries(next.invoices.map(row=>[row.id,owners[row.id]]))}:{})},result:history(next)};
  }
  const owner=body.action==='pdf'?state.invoiceOwners?.[body.invoiceId]:0;
