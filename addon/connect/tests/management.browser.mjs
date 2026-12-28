@@ -97,6 +97,7 @@ try{
   const req=route.request();
   return req.method()==='POST'&&req.postDataJSON()?.action==='invoices'?route.fulfill({json:{unavailable:true}}):route.continue();
  };
+ await page.clock.install();
  await page.route('**/api/CRUD*',unavailable);
  await page.reload();
  await f.getByText('Could not refresh invoices.',{exact:false}).waitFor();
@@ -108,8 +109,18 @@ try{
  await f.locator('.bill').filter({hasText:'in_ABC.paid.pdf'}).getByRole('button').click();
  assert.equal((await offline).suggestedFilename(),'in_ABC.paid.pdf');
  await page.unroute('**/api/CRUD*',unavailable);
- await f.locator('#refresh').click();
+ // Leave the tab open through an outage. No user action or PDF fetch is needed.
+ const retries=[];
+ const record=req=>{
+  if(req.method()==='POST'&&req.url().includes('/api/CRUD')&&['invoices','pdf'].includes(req.postDataJSON()?.action))retries.push(req.postDataJSON().action);
+ };
+ page.on('request',record);
+ await page.clock.fastForward('11:59:00');
+ assert.deepEqual(retries,[]);
+ await page.clock.fastForward('00:01:01');
  await f.locator('#balance').getByText('All paid',{exact:true}).waitFor();
+ page.off('request',record);
+ assert.deepEqual(retries,['invoices']);
  await f.getByText('1 of 1 saved',{exact:false}).waitFor();
  assert.equal(await f.locator('.bill').count(),1);
  assert.match(await f.locator('.bill').first().innerText(),/TEST-2026-01/);
@@ -174,6 +185,25 @@ try{
   }));
   if(process.env.UI_CAPTURE)await f.locator('main').screenshot({path:process.env.UI_CAPTURE+'/connect-overdue-'+width+'.png'});
  }
+ const deadline=Math.floor(await f.locator('body').evaluate(()=>Date.now())/1000)+300;
+ const approaching=async route=>{
+  const req=route.request();
+  if(req.method()!=='POST'||req.postDataJSON()?.action!=='invoices')return route.continue();
+  const response=await route.fetch(),json=await response.json();
+  (json.result??json).invoices.find(b=>b.id==='in_due').dueAt=deadline;
+  await route.fulfill({response,json});
+ };
+ await page.route('**/api/CRUD*',approaching);
+ await page.reload();
+ await f.locator('#balance[data-state="due"]').waitFor();
+ retries.length=0;
+ page.on('request',record);
+ await page.clock.fastForward('00:05:01');
+ await f.locator('#balance[data-state="overdue"]').waitFor();
+ await f.locator('.bill[data-state="overdue"]').filter({hasText:'TEST-DUE'}).waitFor();
+ page.off('request',record);
+ assert.deepEqual(retries,[]);
+ await page.unroute('**/api/CRUD*',approaching);
  let oldOrderOffline=true;
  const partial=async route=>{
   const req=route.request();

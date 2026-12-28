@@ -149,7 +149,7 @@ async function download(path){
  link.href=URL.createObjectURL(blob);link.download=path.split('/').pop();link.click();
  setTimeout(()=>URL.revokeObjectURL(link.href),10000);
 }
-let syncing=false,saving=false,historyTimer,refreshQueued=false;
+let syncing=false,saving=false,deadlineTimer,historyTimer,refreshQueued=false;
 function scheduleHistory(delay){
  clearTimeout(historyTimer);
  historyTimer=setTimeout(()=>{
@@ -165,6 +165,7 @@ async function sync(){
  }
  refreshQueued=false;
  syncing=true;
+ clearTimeout(deadlineTimer);
  const status=$('archive'),payments=$('payments');
  status.textContent='Checking invoices…';
  try{
@@ -202,16 +203,24 @@ async function sync(){
    showUnavailable();return;
   }
   const due=invoices.filter(b=>b.status==='open'||b.status==='uncollectible');
-  const overdue=b=>b.status==='uncollectible'||(b.dueAt&&b.dueAt*1000<Date.now());
-  const late=due.filter(overdue).length;
-  const balance=$('balance');
-  balance.hidden=false;
-  balance.dataset.state=stale||!balanceComplete?'unknown':late?'overdue':due.length?'due':invoices.length?'clear':'empty';
-  const outstanding=due.length+' unpaid · '+price(due.reduce((sum,b)=>sum+b.amount,0))+' due'+(late?' · '+late+' overdue':'');
-  if(stale||!balanceComplete){
-   const warning=stale?'Last known status':partial?'Partial update':'Incomplete invoice list';
-   balance.textContent=due.length?warning+' · '+(stale||partial?'':'At least ')+outstanding:'Payment status unavailable · '+warning;
-  }else balance.textContent=due.length?outstanding:invoices.length?'All paid':'No invoices yet';
+  const refreshRows=[];
+  function renderDeadlines(){
+   const now=Date.now();
+   const overdue=b=>b.status==='uncollectible'||(b.dueAt&&b.dueAt*1000<=now);
+   const late=due.filter(overdue).length;
+   const balance=$('balance');
+   balance.hidden=false;
+   balance.dataset.state=stale||!balanceComplete?'unknown':late?'overdue':due.length?'due':invoices.length?'clear':'empty';
+   const outstanding=due.length+' unpaid · '+price(due.reduce((sum,b)=>sum+b.amount,0))+' due'+(late?' · '+late+' overdue':'');
+   if(stale||!balanceComplete){
+    const warning=stale?'Last known status':partial?'Partial update':'Incomplete invoice list';
+    balance.textContent=due.length?warning+' · '+(stale||partial?'':'At least ')+outstanding:'Payment status unavailable · '+warning;
+   }else balance.textContent=due.length?outstanding:invoices.length?'All paid':'No invoices yet';
+   for(const render of refreshRows)render(overdue);
+   const next=Math.min(...due.filter(b=>b.dueAt&&b.status==='open'&&b.dueAt*1000>now).map(b=>b.dueAt*1000));
+   // Update only the visible labels between scheduled history requests.
+   if(next-now<=43200000)deadlineTimer=setTimeout(renderDeadlines,next-now);
+  }
   if(!available)payments.replaceChildren();
   const seen=new Set();
   for(const bill of invoices){
@@ -221,9 +230,11 @@ async function sync(){
    const name=key+'.pdf',path=directory+'/'+name;
    const row=document.createElement('div'),label=document.createElement('div'),time=document.createElement('small'),amount=document.createElement('strong'),button=document.createElement('button');
    row.className='bill';label.textContent=bill.number;const paid=bill.status==='paid';
-   row.dataset.state=paid?'paid':overdue(bill)?'overdue':'due';
-   time.textContent=paid?'Paid · '+date(bill.paidAt):(overdue(bill)?'Overdue':'Unpaid')+(bill.dueAt?' · Due '+date(bill.dueAt):'');
-   if(stale||staleIds.includes(bill.id))time.textContent+=' · Last known status';
+   refreshRows.push(overdue=>{
+    row.dataset.state=paid?'paid':overdue(bill)?'overdue':'due';
+    time.textContent=paid?'Paid · '+date(bill.paidAt):(overdue(bill)?'Overdue':'Unpaid')+(bill.dueAt?' · Due '+date(bill.dueAt):'');
+    if(stale||staleIds.includes(bill.id))time.textContent+=' · Last known status';
+   });
    label.append(time);
    amount.textContent=price(bill.amount);
    row.append(label,amount,button);
@@ -262,6 +273,7 @@ async function sync(){
     (saved+local.size)+' of '+(seen.size+local.size)+' saved in data/invoices/.'+
     (more?' Older invoices are available in Iseteenindus.':'');
   }
+  renderDeadlines();
   report();
  }catch{
   if(refreshQueued)return;
