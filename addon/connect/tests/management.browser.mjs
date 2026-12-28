@@ -149,15 +149,23 @@ try{
  assert.equal(await f.locator('#balance').getAttribute('data-state'),'overdue');
  assert.equal(await f.locator('.bill[data-state=due]').count(),1);
  assert.equal(await f.locator('.bill[data-state=overdue]').count(),1);
+ let oldOrderOffline=true;
  const partial=async route=>{
   const req=route.request();
   if(req.method()!=='POST'||req.postDataJSON()?.action!=='invoices')return route.continue();
   const response=await route.fetch();
   const json=await response.json();
   (json.result??json).balanceComplete=false;
+  if(oldOrderOffline)Object.assign(json.result??json,{partial:true,staleIds:['in_due']});
   await route.fulfill({response,json});
  };
  await page.route('**/api/CRUD*',partial);
+ await page.reload();
+ await f.locator('#balance').getByText(/Partial update.*2 unpaid/).waitFor();
+ assert.equal(await f.locator('#balance').getAttribute('data-state'),'unknown');
+ await f.locator('.bill').filter({hasText:'TEST-DUE'}).getByText(/Last known status/).waitFor();
+ assert.equal(await f.locator('.bill').filter({hasText:'Last known status'}).count(),1);
+ oldOrderOffline=false;
  await page.reload();
  await f.locator('#balance').getByText(/Incomplete invoice list.*At least 2 unpaid.*7[.]35 due.*1 overdue/).waitFor();
  assert.equal(await f.locator('#balance').getAttribute('data-state'),'unknown');

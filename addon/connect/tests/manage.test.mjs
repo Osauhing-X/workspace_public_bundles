@@ -174,6 +174,7 @@ test('renewal combines five latest payments and outstanding invoices across gran
     return Response.json({test_mode:true,id:'in_due',base64:'JVBERi0='});
    }
    const invoices=Array.from({length:5},(_,i)=>({id:'in_'+(prior?'old':'new')+i,amount:300,paidAt:100-i*2-(prior?1:0)}));
+   if(!prior&&offline)invoices.push({id:'in_recent',amount:900,status:'open',pdf:true});
    if(prior)invoices.push({id:'in_due',amount:500,status:'open',pdf:true});
    return Response.json({test_mode:true,invoices,balanceComplete:true});
   }});
@@ -189,9 +190,18 @@ test('renewal combines five latest payments and outstanding invoices across gran
  assert.equal((await run({action:'pdf',invoiceId:'in_due'})).base64,'JVBERi0=');
  offline=true;state.invoiceHistory.checkedAt=0;
  const stale=await run({action:'invoices'});
- assert.ok(stale.stale&&!stale.balanceComplete);
- assert.deepEqual(stale.invoices,history.invoices);
+ assert.ok(stale.partial&&!stale.balanceComplete);
+ assert.deepEqual(stale.staleIds,['in_due','in_old0','in_old1']);
+ assert.deepEqual(stale.invoices.map(row=>row.id),['in_recent',...history.invoices.map(row=>row.id)]);
  assert.equal(state.invoiceOwners.in_due,1);
+ assert.equal(state.invoiceOwners.in_recent,0);
+ const before=calls;
+ assert.deepEqual((await run({action:'invoices'})).invoices,stale.invoices);
+ assert.equal(calls,before);
+ state.invoiceHistory.checkedAt=0;offline=false;
+ const recovered=await run({action:'invoices'});
+ assert.ok(!recovered.partial&&recovered.balanceComplete);
+ assert.deepEqual(recovered.invoices,history.invoices);
 });
 
 test('only confirmed expiry replaces the pending order and preserves prior billing access',async()=>{

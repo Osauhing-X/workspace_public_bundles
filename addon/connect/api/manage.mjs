@@ -90,7 +90,7 @@ export async function manage({payload,fetch}){
   let next;
   const owners={};
   try{
-   async function load(secret,index){
+   async function load(secret){
     if(!valid(secret))throw Error('Invalid order');
     const response=await fetch(origin+'/@_account/connect/order',{
      method:'POST',redirect:'error',signal:AbortSignal.timeout(12000),
@@ -100,21 +100,29 @@ export async function manage({payload,fetch}){
     if(!response.ok)throw Error('History unavailable');
     const data=await response.json();
     if(data.test_mode!==true||!Array.isArray(data.invoices)||data.invoices.length>1005)throw Error('Invalid history');
-    const invoices=data.invoices.map(row=>{
-     if(Object.hasOwn(owners,row.id))throw Error('Duplicate invoice');
-     owners[row.id]=index;
-     return invoiceRow(row);
-    });
+    const invoices=data.invoices.map(invoiceRow);
     return {invoices,complete:data.balanceComplete===true,more:data.more===true};
    }
    const orders=[secret,...previous],results=[];
    for(let i=0;i<orders.length;i+=3){
-    results.push(...await Promise.all(orders.slice(i,i+3).map((key,j)=>load(key,i+j))));
+    results.push(...await Promise.allSettled(orders.slice(i,i+3).map(load)));
    }
-   const rows=results.flatMap(r=>r.invoices);
+   if(results.every(r=>r.status==='rejected'))throw Error('History unavailable');
+   const staleIds=new Set();
+   const partial=results.some(r=>r.status==='rejected');
+   const rows=results.flatMap((result,index)=>{
+    const failed=result.status==='rejected';
+    const invoices=failed?(cache?.invoices??[]).filter(row=>state.invoiceOwners?.[row.id]===index):result.value.invoices;
+    for(const row of invoices){
+     if(Object.hasOwn(owners,row.id))throw Error('Duplicate invoice');
+     owners[row.id]=index;
+     if(failed)staleIds.add(row.id);
+    }
+    return invoices;
+   });
    const paid=rows.filter(row=>row.status==='paid').sort((a,b)=>b.paidAt-a.paidAt);
    const invoices=[...rows.filter(row=>row.status!=='paid'),...paid.slice(0,5)];
-   next={invoices,balanceComplete:results.every(r=>r.complete),more:paid.length>5||results.some(r=>r.more),checkedAt:now,updatedAt:now};
+   next={invoices,balanceComplete:!partial&&results.every(r=>r.value.complete),more:paid.length>5||results.some(r=>r.value?.more)||Boolean(partial&&cache?.more),...(partial?{partial:true,staleIds:invoices.filter(row=>staleIds.has(row.id)).map(row=>row.id)}:{}),checkedAt:now,updatedAt:now};
   }catch{
    next={invoices:cache?.invoices??[],more:cache?.more??false,checkedAt:now,updatedAt:cache?.updatedAt??null,stale:true};
   }
@@ -143,7 +151,7 @@ export async function manage({payload,fetch}){
    bill=invoiceRow(result.invoice);
    const rows=history.invoices.map(row=>row.id===bill.id?bill:row);
    const paid=rows.filter(row=>row.status==='paid').sort((a,b)=>b.paidAt-a.paidAt);
-   history={...history,more:history.more||paid.length>5,invoices:[
+   history={...history,...(history.partial?{staleIds:history.staleIds.filter(id=>id!==bill.id)}:{}),more:history.more||paid.length>5,invoices:[
     ...rows.filter(row=>row.status!=='paid'&&row.amount>0),...paid.slice(0,5)
    ]};
   }
