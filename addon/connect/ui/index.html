@@ -149,7 +149,7 @@ async function download(path){
  link.href=URL.createObjectURL(blob);link.download=path.split('/').pop();link.click();
  setTimeout(()=>URL.revokeObjectURL(link.href),10000);
 }
-let syncing=false,saving=false,historyTimer;
+let syncing=false,saving=false,historyTimer,refreshQueued=false;
 function scheduleHistory(delay){
  clearTimeout(historyTimer);
  historyTimer=setTimeout(()=>{
@@ -158,7 +158,12 @@ function scheduleHistory(delay){
  },delay);
 }
 async function sync(){
- if(syncing||saving)return;
+ if(syncing||saving){
+  refreshQueued=true;
+  $('balance').hidden=true;
+  return;
+ }
+ refreshQueued=false;
  syncing=true;
  const status=$('archive'),payments=$('payments');
  status.textContent='Checking invoices…';
@@ -188,6 +193,7 @@ async function sync(){
    }
   }
   const {invoices,more,updatedAt,stale,partial,staleIds=[],retryAfterMs,balanceComplete}=await rpc({action:'invoices'});
+  if(refreshQueued)return;
   if(!Array.isArray(invoices)||!Number.isFinite(retryAfterMs))throw Error('History unavailable');
   scheduleHistory(Math.max(1000,retryAfterMs));
   $('historyTime').textContent=(stale?'Could not update invoices. ':partial?'Some orders could not be updated. ':'')+
@@ -248,7 +254,7 @@ async function sync(){
     }catch{
      button.disabled=false;button.textContent='Save PDF';
      status.textContent='Could not save this invoice. Refresh and retry. Existing files are unchanged.';
-    }finally{saving=false}
+    }finally{saving=false;if(refreshQueued&&!syncing)sync()}
    };
   }
   function report(){
@@ -258,10 +264,11 @@ async function sync(){
   }
   report();
  }catch{
+  if(refreshQueued)return;
   scheduleHistory(43200000);
   $('historyTime').textContent='Use Refresh to retry. Next automatic check in 12 hours.';
   showUnavailable();
- }finally{syncing=false}
+ }finally{syncing=false;if(refreshQueued&&!saving)sync()}
  function showUnavailable(){
   $('balance').hidden=false;
   $('balance').dataset.state='unknown';

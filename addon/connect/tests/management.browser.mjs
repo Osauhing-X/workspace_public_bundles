@@ -139,13 +139,29 @@ try{
  await f.locator('#terms').check();
  await f.locator('#start').click();
  await f.getByText('Continue to Stripe ↗').waitFor();
+ // Deliver a cached response from the previous order after renewal succeeds.
+ const held=Promise.withResolvers(),release=Promise.withResolvers();
+ const slowHistory=async route=>{
+  const req=route.request();
+  if(req.method()!=='POST'||req.postDataJSON()?.action!=='invoices'||held.once)return route.continue();
+  held.once=true;
+  const response=await route.fetch();
+  held.resolve();
+  await release.promise;
+  await route.fulfill({response});
+ };
+ await page.route('**/api/CRUD*',slowHistory);
  await page.reload();
  await f.getByText('New order',{exact:true}).waitFor();
  assert.equal(await f.locator('#email').inputValue(),'renew@example.test');
- await f.getByText('1 of 1 saved',{exact:false}).waitFor();
- await f.locator('#refresh').click();
- await f.locator('#status').getByText('Active',{exact:true}).waitFor();
- await f.locator('#balance').getByText(/2 unpaid.*7[.]35 due.*1 overdue/).waitFor();
+ const timeout=setTimeout(()=>held.reject(Error('Expected previous invoice request')),10000);
+ try{
+  await held.promise;
+  await f.locator('#refresh').click();
+  await f.locator('#status').getByText('Active',{exact:true}).waitFor();
+ }finally{clearTimeout(timeout);release.resolve()}
+ await f.locator('#balance').getByText(/2 unpaid.*7[.]35 due.*1 overdue/).waitFor({timeout:5000});
+ await page.unroute('**/api/CRUD*',slowHistory);
  assert.equal(await f.locator('#balance').getAttribute('data-state'),'overdue');
  assert.equal(await f.locator('.bill[data-state=due]').count(),1);
  assert.equal(await f.locator('.bill[data-state=overdue]').count(),1);
