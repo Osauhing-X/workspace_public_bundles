@@ -238,12 +238,22 @@ try{
   await page.setViewportSize({width,height:820});
   assert.ok(await f.locator('body').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
  }
- await page.route('**/api/connect-library/catalogue',route=>route.fulfill({json:[{id:'fixture',kind:'module',version:'1.0.0',name:'Fixture',tier:'premium',description:'Synthetic module'}]}));
+ let catalogueRequests=0;
+ await page.route('**/api/connect-library/catalogue',route=>++catalogueRequests===1?route.fulfill({status:503,json:{error:'Unavailable'}}):route.fulfill({json:[{id:'fixture',kind:'module',version:'1.0.0',name:'Fixture',tier:'premium',description:'Synthetic module'}]}));
  await page.setViewportSize({width:Number(process.env.RELEASE_WIDTH||1920),height:820});
  await page.mouse.move(1600,500);
  await page.goto(fixture.origin+'/library/package');
  const closeSidebar=page.locator('#workspace-side-shell .sidebar-close');
+ const retry=page.getByRole('button',{name:'Retry previews'});
+ await retry.waitFor();
+ const search=page.locator('.discovery input[type=search]');
+ await search.fill('Fixture');
+ await retry.press('Enter');
  await page.getByText("Synthetic module",{exact:true}).waitFor();
+ assert.equal(catalogueRequests,2);
+ assert.equal(await search.inputValue(),'Fixture');
+ assert.equal(await retry.count(),0);
+ await search.fill('');
  if(await closeSidebar.isVisible())await closeSidebar.evaluate(el=>{if(el.checkVisibility())el.click()});
  await page.getByText('Synthetic module',{exact:true}).click();
  await page.getByRole('button',{name:'Install',exact:true}).click();
@@ -284,7 +294,7 @@ try{
   await installedCard.getByRole('link',{name:'View',exact:true}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Install',exact:true}).count(),0,mode);
  }
- assert.deepEqual(errors,[]);
+ assert.deepEqual(errors,['503 /api/connect-library/catalogue']);
  console.log('checkout, embedded admin view, reload and widths PASS');
  }catch(e){console.log((await page.locator('body').innerText()).slice(-680));for(const frame of page.frames().slice(1))console.log((await frame.locator('body').innerText()).slice(0,180));throw e;}
 }finally{await browser.close();await fixture.stop()}
