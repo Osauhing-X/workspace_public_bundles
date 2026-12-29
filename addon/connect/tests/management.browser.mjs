@@ -367,10 +367,18 @@ try{
  if(await closeSidebar.isVisible())await closeSidebar.evaluate(el=>{if(el.checkVisibility())el.click()});
  await page.getByText('Synthetic module',{exact:true}).click();
  await page.getByRole('button',{name:'Install',exact:true}).click();
- const dialog=page.getByRole('dialog',{name:/Install Fixture/});
+ const dialog=page.getByRole('dialog',{name:/Install (?:release · )?Fixture/});
  await dialog.waitFor();
  assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth));
- await page.getByRole('button',{name:'Install release'}).click();
+ const confirmRelease=dialog.getByRole('button',{name:'Install release'});
+ if((await dialog.getAttribute('aria-labelledby'))==='release-heading'&&await dialog.getByRole('heading',{name:/Install release/}).count()){
+  const trust=dialog.getByRole('checkbox',{name:'I trust this source for this package'});
+  assert.ok(await confirmRelease.isDisabled());
+  assert.equal(await trust.isChecked(),false);
+  assert.equal(readExtensionRegistry().installed.filter(i=>i.manifest.id==='fixture').length,0);
+  await trust.check();
+ }
+ await confirmRelease.click();
  await page.getByRole('dialog').waitFor({state:'hidden',timeout:15000});
  const installed=readExtensionRegistry().installed.filter(i=>i.manifest.id==='fixture');
  assert.equal(installed.length,1);
