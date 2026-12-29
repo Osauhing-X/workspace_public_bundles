@@ -82,6 +82,23 @@ try{
  const times=await f.locator('#historyTime time').evaluateAll(nodes=>nodes.map(node=>Date.parse(node.dateTime)));
  assert.equal(times.length,2);
  assert.equal(times[1]-times[0],12*60*60*1000);
+ // A previous all-clear should not look current while a new check is in flight.
+ const pendingInvoice=Promise.withResolvers();
+ const holdInvoice=async route=>{
+  const req=route.request();
+  if(req.method()!=='POST'||req.postDataJSON()?.action!=='invoices')return route.continue();
+  await pendingInvoice.promise;
+  return route.continue();
+ };
+ await page.route('**/api/CRUD*',holdInvoice);
+ try{
+  await f.locator('#refresh').click();
+  await f.locator('#archive').getByText('Checking invoices…',{exact:true}).waitFor({timeout:5000});
+  assert.equal(await f.locator('#balance').getAttribute('data-state'),'checking');
+  assert.equal(await f.getByText('All paid',{exact:true}).count(),0);
+ }finally{pendingInvoice.resolve()}
+ await f.getByText('All paid',{exact:true}).waitFor();
+ await page.unroute('**/api/CRUD*',holdInvoice);
  const saved=resolve(process.env.CORE_DATA_PATH,'type_packages/connect-test/data/invoices/in_ABC.paid.pdf');
  assert.equal(fs.existsSync(saved),false);
  await page.reload();

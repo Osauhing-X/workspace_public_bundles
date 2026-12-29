@@ -169,6 +169,10 @@ async function sync(){
  syncing=true;
  clearTimeout(deadlineTimer);
  const status=$('archive'),payments=$('payments');
+ $('balance').hidden=false;
+ $('balance').dataset.state='checking';
+ $('balance').textContent='Checking payment status…';
+ $('historyTime').textContent='';
  status.textContent='Checking invoices…';
  payments.replaceChildren();
  let available=true;

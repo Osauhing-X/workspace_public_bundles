@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.22
+
+- Show a pending payment check instead of the previous balance while invoices refresh.
+
 ## 1.1.21
 
 - Clear outdated invoice rows when both billing and local storage are unavailable. Restoring access brings saved PDF downloads back without a reload.
