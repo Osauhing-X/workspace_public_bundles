@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.26
+
+- Show the latest payment status even when a manual PDF save fails. Keep earlier invoice copies and allow a retry.
+
 ## 1.1.23
 
 - Save a paid invoice manually even if its unpaid copy was already archived. Keep both versions and the existing 12-hour schedule.

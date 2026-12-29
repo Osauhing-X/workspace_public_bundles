@@ -265,7 +265,18 @@ try{
  await latest.click();
  await f.getByText('No paid PDF yet.',{exact:false}).waitFor();
  assert.deepEqual(fs.readFileSync(unpaidPath),originalPdf);
+ const failWrite=route=>route.request().method()==='POST'&&route.request().postDataJSON().operation==='write'
+  ?route.fulfill({status:503,json:{error:'Storage unavailable'}}):route.continue();
+ await page.route('**/api/files*',failWrite);
  await latest.click();
+ await f.getByText('Could not confirm the PDF save.',{exact:false}).waitFor();
+ assert.equal(fs.existsSync(resolve(archive,'in_due.paid.pdf')),false);
+ assert.deepEqual(fs.readFileSync(unpaidPath),originalPdf);
+ await f.locator('#balance').getByText(/1 unpaid.*5[.]00 due/).waitFor();
+ assert.equal(await f.locator('#historyTime').innerText(),beforeSave);
+ await page.unroute('**/api/files*',failWrite);
+ await f.getByRole('button',{name:'Save PDF TEST-DUE'}).click();
+ await f.getByRole('button',{name:'Download PDF in_due.paid.pdf'}).waitFor();
  await f.locator('#balance').getByText(/1 unpaid.*5[.]00 due/).waitFor();
  assert.equal(await f.locator('#balance').getAttribute('data-state'),'due');
  assert.equal(await f.locator('#historyTime').innerText(),beforeSave);
@@ -393,7 +404,7 @@ try{
   await installedCard.getByRole('link',{name:'View',exact:true}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Install',exact:true}).count(),0,mode);
  }
- assert.deepEqual(errors,['503 /@_packages/connect-test/api/files','503 /api/connect-library/catalogue']);
+ assert.deepEqual(errors,['503 /@_packages/connect-test/api/files','503 /@_packages/connect-test/api/files','503 /api/connect-library/catalogue']);
  console.log('checkout, embedded admin view, reload and widths PASS');
  }catch(e){console.log((await page.locator('body').innerText()).slice(-680));for(const frame of page.frames().slice(1))console.log((await frame.locator('body').innerText()).slice(0,180));throw e;}
 }finally{await browser.close();await fixture.stop()}

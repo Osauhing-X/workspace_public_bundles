@@ -313,10 +313,12 @@ async function sync(){
    button.onclick=async()=>{
     if(saving||waiting)return;
     saving=true;
+    let snapshotReceived=false;
     button.disabled=true;button.textContent='Saving…';
     try{
      const {base64,key:savedKey}=await rpc({action:'pdf',invoiceId:bill.id});
      if(savedKey!==bill.id+'.paid'&&savedKey!==bill.id+'.unpaid')throw Error('Unexpected invoice');
+     snapshotReceived=true;
      const savedName=savedKey+'.pdf',savedPath=directory+'/'+savedName;
      if(!folder){await file({operation:'mkdir',path:directory});folder=true}
      if(files.has(savedName)){
@@ -328,6 +330,13 @@ async function sync(){
      await sync();
      if(hasCopy&&savedKey===key&&status.isConnected&&!syncing&&!refreshQueued&&$('balance').dataset.state!=='unknown')status.append(' No paid PDF yet. Your saved copy is unchanged.');
     }catch{
+     if(snapshotReceived){
+      // The server already recorded the current invoice, even if the local write failed.
+      saving=false;
+      await sync();
+      if(!syncing&&!refreshQueued)status.append(' Could not confirm the PDF save. Check the local archive and retry if needed.');
+      return;
+     }
      button.disabled=false;button.textContent=saveLabel;
      status.textContent='Could not save this invoice. Refresh and retry. Existing files are unchanged.';
     }finally{saving=false;if(refreshQueued&&!syncing)sync()}
