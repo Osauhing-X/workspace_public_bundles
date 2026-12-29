@@ -30,6 +30,8 @@ code{font-size:16px;letter-spacing:.11em;display:inline-block;margin-top:14px}
 @media(max-width:670px){.grid{grid-template-columns:1fr;gap:12px;margin:16px 0 12px}.actions button{flex:1}main{padding:16px 12px}}
 
 .bill{display:grid;grid-template-columns:1fr auto auto;gap:14px;align-items:center;padding-top:14px;margin-top:14px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.bill .earlier{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 12px;border-left:2px solid var(--line);color:var(--muted)}
+.bill .earlier button{background:transparent;color:inherit;border:1px solid var(--line)}
 .bill small{display:block;color:var(--muted)}
 .bill button{min-height:34px;padding:6px 10px}
 @media(max-width:500px){.bill{grid-template-columns:1fr auto}.bill button{grid-column:1/-1}}
@@ -253,6 +255,7 @@ async function sync(){
    if(next-now<=43200000)deadlineTimer=setTimeout(renderDeadlines,next-now);
   }
   const seen=new Set();
+  let earlierCopies=0;
   for(const bill of invoices){
    if(typeof bill?.id!=='string'||!/^in_[a-zA-Z0-9]{1,100}$/.test(bill.id)||seen.has(bill.id))continue;
    seen.add(bill.id);
@@ -269,6 +272,17 @@ async function sync(){
    amount.textContent=price(bill.amount);
    row.append(label,amount,button);
    local.get(name)?.remove();local.delete(name);
+   const previousName=bill.id+'.unpaid.pdf';
+   const previous=paid&&local.get(previousName);
+   if(previous){
+    previous.className='earlier';
+    previous.firstElementChild.remove();
+    previous.lastElementChild.textContent='Earlier PDF ↓';
+    previous.lastElementChild.setAttribute('aria-label','Earlier PDF '+bill.number+' saved before payment');
+    row.append(previous);
+    local.delete(previousName);
+    earlierCopies++;
+   }
    payments.insertBefore(row,local.values().next().value??null);
    const hasCopy=files.has(name)&&current.savedInvoices?.includes(key);
    if(hasCopy){
@@ -310,6 +324,7 @@ async function sync(){
   function report(){
    status.textContent=!available?'Local archive unavailable.':!seen.size&&!local.size?(stale||!balanceComplete?'Invoice list unavailable.':'No invoices yet.'):
     (saved+local.size)+' of '+(seen.size+local.size)+' saved in data/invoices/.'+
+    (earlierCopies?' Plus '+earlierCopies+' earlier '+(earlierCopies===1?'copy.':'copies.'):'')+
     (more?' Older invoices are available in Iseteenindus.':'');
   }
   renderDeadlines();

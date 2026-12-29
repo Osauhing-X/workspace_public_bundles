@@ -271,13 +271,24 @@ try{
  assert.equal(await f.locator('#historyTime').innerText(),beforeSave);
  assert.ok(fs.existsSync(resolve(archive,'in_due.paid.pdf')));
  assert.deepEqual(fs.readFileSync(unpaidPath),originalPdf);
- await f.getByRole('button',{name:'Download PDF in_due.unpaid.pdf'}).waitFor();
+ const paidRow=f.locator('.bill').filter({has:f.getByRole('button',{name:'Download PDF in_due.paid.pdf'})});
+ await paidRow.getByRole('button',{name:/Earlier PDF .* saved before payment/}).waitFor();
+ assert.equal(await paidRow.locator('strong').count(),1);
  assert.equal(await latest.count(),0);
  await page.reload();
  await f.locator('#balance').getByText(/1 unpaid.*5[.]00 due/).waitFor();
  for(const width of [320,1280]){
   await page.setViewportSize({width,height:820});
+  await paidRow.locator('.earlier').waitFor();
+  if(process.env.UI_CAPTURE)await paidRow.screenshot({path:process.env.UI_CAPTURE+'/copies-'+width+'.png'});
   assert.ok(await f.locator('body').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+ }
+ for(const [name,filename] of [[/Earlier PDF/,'in_due.unpaid.pdf'],['Download PDF in_due.paid.pdf','in_due.paid.pdf']]){
+  const pending=page.waitForEvent('download',{timeout:5000});
+  await paidRow.getByRole('button',{name}).click();
+  const copy=await pending;
+  assert.equal(copy.suggestedFilename(),filename);
+  assert.deepEqual(fs.readFileSync(await copy.path()),fs.readFileSync(resolve(archive,filename)));
  }
  // A refresh can lose both sources without navigating away. Never leave
  // the old balance rows or download controls active in that case.
@@ -292,7 +303,9 @@ try{
  await page.unroute('**/api/CRUD*',unavailable);
  await f.locator('#refresh').click();
  await f.locator('#balance').getByText(/1 unpaid.*5[.]00 due/).waitFor({timeout:5000});
- assert.equal(await f.locator('.bill').count(),4);
+ assert.equal(await f.locator('.bill').count(),3);
+ await paidRow.locator('.earlier').waitFor();
+ assert.match(await f.locator('#archive').innerText(),/Plus 1 earlier copy/);
  assert.ok(fs.existsSync(resolve(archive,'in_due.paid.pdf')));
  let catalogueRequests=0;
  await page.route('**/api/connect-library/catalogue',route=>++catalogueRequests===1?route.fulfill({status:503,json:{error:'Unavailable'}}):route.fulfill({json:[{id:'fixture',kind:'module',version:'1.0.0',name:'Fixture',tier:'premium',description:'Synthetic module'}]}));
