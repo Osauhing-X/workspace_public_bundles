@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.21
+
+- Clear outdated invoice rows when both billing and local storage are unavailable. Restoring access brings saved PDF downloads back without a reload.
+
 ## 1.1.0
 
 - Added installation-scoped sandbox checkout, current usage, renewal cancellation and local paid invoice downloads.

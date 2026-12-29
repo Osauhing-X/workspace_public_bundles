@@ -249,6 +249,21 @@ try{
   await page.setViewportSize({width,height:820});
   assert.ok(await f.locator('body').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
  }
+ // A refresh can lose both sources without navigating away. Never leave
+ // the old balance rows or download controls active in that case.
+ const filesOffline=route=>route.fulfill({status:503,json:{error:'Unavailable'}});
+ await page.route('**/api/files*',filesOffline);
+ await page.route('**/api/CRUD*',unavailable);
+ await f.locator('#refresh').click();
+ await f.locator('#balance').getByText('Payment status unavailable').waitFor({timeout:5000});
+ assert.equal(await f.locator('.bill').count(),0);
+ assert.match(await f.locator('#archive').innerText(),/local archive/i);
+ await page.unroute('**/api/files*',filesOffline);
+ await page.unroute('**/api/CRUD*',unavailable);
+ await f.locator('#refresh').click();
+ await f.locator('#balance').getByText(/1 unpaid.*5[.]00 due/).waitFor({timeout:5000});
+ assert.equal(await f.locator('.bill').count(),3);
+ assert.ok(fs.existsSync(resolve(archive,'in_due.paid.pdf')));
  let catalogueRequests=0;
  await page.route('**/api/connect-library/catalogue',route=>++catalogueRequests===1?route.fulfill({status:503,json:{error:'Unavailable'}}):route.fulfill({json:[{id:'fixture',kind:'module',version:'1.0.0',name:'Fixture',tier:'premium',description:'Synthetic module'}]}));
  await page.setViewportSize({width:Number(process.env.RELEASE_WIDTH||1920),height:820});
@@ -305,7 +320,7 @@ try{
   await installedCard.getByRole('link',{name:'View',exact:true}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Install',exact:true}).count(),0,mode);
  }
- assert.deepEqual(errors,['503 /api/connect-library/catalogue']);
+ assert.deepEqual(errors,['503 /@_packages/connect-test/api/files','503 /api/connect-library/catalogue']);
  console.log('checkout, embedded admin view, reload and widths PASS');
  }catch(e){console.log((await page.locator('body').innerText()).slice(-680));for(const frame of page.frames().slice(1))console.log((await frame.locator('body').innerText()).slice(0,180));throw e;}
 }finally{await browser.close();await fixture.stop()}

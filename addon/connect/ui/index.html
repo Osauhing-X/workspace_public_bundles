@@ -170,9 +170,11 @@ async function sync(){
  clearTimeout(deadlineTimer);
  const status=$('archive'),payments=$('payments');
  status.textContent='Checking invoices…';
+ payments.replaceChildren();
+ let available=true;
  try{
   const directory='invoices';
-  let folder=false,saved=0,files=new Set(),available=true;
+  let folder=false,saved=0,files=new Set();
   try{
    const root=await file({operation:'list',path:''});
    folder=root.result.some(row=>row.name===directory&&row.directory);
@@ -185,7 +187,6 @@ async function sync(){
    button.onclick=()=>download(path).catch(()=>status.textContent='Cannot read this PDF. Refresh or open Iseteenindus.');
   }
   if(available){
-   payments.replaceChildren();
    const known=new Set(current.savedInvoices??[]);
    for(const name of files){
     if(!known.has(name.slice(0,-4)))continue;
@@ -247,7 +248,6 @@ async function sync(){
    // Update only the visible labels between scheduled history requests.
    if(next-now<=43200000)deadlineTimer=setTimeout(renderDeadlines,next-now);
   }
-  if(!available)payments.replaceChildren();
   const seen=new Set();
   for(const bill of invoices){
    if(typeof bill?.id!=='string'||!/^in_[a-zA-Z0-9]{1,100}$/.test(bill.id)||seen.has(bill.id))continue;
@@ -311,7 +311,8 @@ async function sync(){
   $('balance').hidden=false;
   $('balance').dataset.state='unknown';
   $('balance').textContent='Payment status unavailable';
-  status.textContent='Could not refresh invoices. Saved PDFs remain in data/invoices/.';
+  status.textContent=available?'Could not refresh invoices. Saved PDFs remain in data/invoices/.':
+   'Could not refresh invoices or open the local archive. Use Refresh to try again.';
  }
 }
 function request(action,details={}){
