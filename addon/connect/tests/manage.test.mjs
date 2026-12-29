@@ -84,7 +84,10 @@ test('renewal checks expiry and keeps the previous invoice grant until approval'
  assert.equal(state.secret,fresh);
  assert.deepEqual(state.previousOrders,[old]);
  assert.equal(state.pendingSecret,undefined);
- assert.equal(state.invoiceHistory,undefined);
+ assert.equal(state.invoiceHistory.needsRefresh,true);
+ assert.equal(state.invoiceHistory.stale,true);
+ assert.equal(state.invoiceHistory.balanceComplete,false);
+ assert.equal(state.invoiceOwners.in_1,1);
 });
 
 test('local PDF requires a matching installation, provider invoice ID and file content',async()=>{
@@ -265,4 +268,35 @@ test('PDF refresh updates one invoice without extending cache life or exceeding 
  assert.equal(history.updatedAt,checkedAt);
  assert.equal(history.more,true);
  assert.deepEqual(history.invoices.map(row=>row.id),[invoiceId,'in_0','in_1','in_2','in_3']);
+});
+
+test('renewal keeps unpaid snapshots and PDF ownership when older orders are offline',async()=>{
+ const id='A'.repeat(43),pendingSecret='N'.repeat(43),secret='S'.repeat(43),older='O'.repeat(43);
+ const invoices=['in_last','in_first'].map(id=>({id,amount:500,status:'open',pdf:true}));
+ let state={installation:id,subscription:{},secret,pendingSecret,previousOrders:[older],
+  invoiceHistory:{checkedAt:Date.now(),updatedAt:Date.now(),invoices,balanceComplete:true},
+  invoiceOwners:{in_last:0,in_first:1}};
+ const calls=[];
+ async function run(body){
+  const out=await manage({payload:{operation:'write',installation_id:id,state,body},fetch:async(url,request)=>{
+   const key=request.headers.authorization.slice(7);
+   calls.push(key);
+   if(body.action==='refresh')return Response.json({test_mode:true,active:true,canCancel:true});
+   if(body.action==='pdf')return Response.json({test_mode:true,id:body.invoiceId,base64:'JVBERi0='});
+   if(key!==pendingSecret)return new Response(null,{status:503});
+   return Response.json({test_mode:true,invoices:[{id:'in_new',amount:200,paidAt:10}],balanceComplete:true});
+  }});
+  state=out.state??state;
+  return out.result;
+ }
+ await run({action:'refresh'});
+ const list=await run({action:'invoices'});
+ assert.deepEqual(calls,[pendingSecret,pendingSecret,secret,older]);
+ assert.deepEqual(list.invoices.map(row=>row.id),['in_last','in_first','in_new']);
+ assert.deepEqual(list.staleIds,['in_last','in_first']);
+ assert.equal(list.balanceComplete,false);
+ await run({action:'invoices'});
+ assert.equal(calls.length,4);
+ for(const row of invoices)await run({action:'pdf',invoiceId:row.id});
+ assert.deepEqual(calls.slice(4),[secret,older]);
 });

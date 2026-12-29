@@ -86,7 +86,7 @@ export async function manage({payload,fetch}){
   if(state.installation!==id)throw Error('Missing installation');
   const now=Date.now(),cache=state.invoiceHistory;
   const history=value=>({...value,retryAfterMs:Math.max(0,value.checkedAt+invoiceInterval-Date.now())});
-  if(cache&&now>=cache.checkedAt&&now-cache.checkedAt<invoiceInterval)return {result:history(cache)};
+  if(cache&&!cache.needsRefresh&&now>=cache.checkedAt&&now-cache.checkedAt<invoiceInterval)return {result:history(cache)};
   let next;
   const owners={};
   try{
@@ -166,7 +166,16 @@ export async function manage({payload,fetch}){
  if(test_mode!==true||typeof active!=='boolean'||typeof canCancel!=='boolean')throw Error('Invalid order status');
  const ended=canReorder===true&&!active&&!canCancel&&mode==='inactive';
  if(reorder&&!ended)throw Error('Order has not ended');
- return next({installation:id,archive,previousOrders:checking?[secret,...previous]:previous,invoiceOwners:checking?{}:state.invoiceOwners??{},...(!checking&&state.invoiceHistory?{invoiceHistory:state.invoiceHistory}:{}),secret:checking?state.pendingSecret:secret,
+ // Activating a new order shifts every existing grant one position.
+ // Force a fresh check, keeping the previous snapshot for unavailable orders.
+ let invoiceOwners=state.invoiceOwners??{},invoiceHistory=state.invoiceHistory;
+ if(checking){
+  invoiceOwners=Object.fromEntries(Object.entries(invoiceOwners)
+   .filter(([,index])=>Number.isSafeInteger(index)&&index>=0&&index<=previous.length)
+   .map(([key,index])=>[key,index+1]));
+  if(invoiceHistory)invoiceHistory={...invoiceHistory,needsRefresh:true,stale:true,balanceComplete:false};
+ }
+ return next({installation:id,archive,previousOrders:checking?[secret,...previous]:previous,invoiceOwners,...(invoiceHistory?{invoiceHistory}:{}),secret:checking?state.pendingSecret:secret,
   ...(reorder?{pendingSecret:randomBytes(32).toString('base64url')}:{}),
   subscription:{active,mode,meter,prepaidUntil,canCancel,serviceId,cancellation,canReorder:ended},updated:Date.now()});
 }
