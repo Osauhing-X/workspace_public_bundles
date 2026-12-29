@@ -36,6 +36,8 @@ code{font-size:16px;letter-spacing:.11em;display:inline-block;margin-top:14px}
 .overview{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;color:var(--muted)}
 .overview:has(#balance[hidden]){display:none}
 .overview{margin-top:16px}
+#historyTime{display:flex;flex-wrap:wrap;gap:2px 16px;font-family:inherit;font-size:12px}
+#historyTime time{font-variant-numeric:tabular-nums;white-space:nowrap}
 #balance{display:inline-flex;align-items:center;gap:8px;padding:6px 10px;border-radius:6px;font-size:14px;font-weight:650;background:var(--tint);color:var(--gold)}
 #balance[hidden]{display:none}
 #balance:before{flex:none;content:'';background:currentColor;border-radius:50%;width:7px;height:7px}
@@ -193,13 +195,28 @@ async function sync(){
     row.append(label,source,button);payments.append(row);local.set(name,row);
    }
   }
-  const {invoices,more,updatedAt,lastCompleteAt,stale,partial,staleIds=[],retryAfterMs,balanceComplete}=await rpc({action:'invoices'});
+  const {invoices,more,updatedAt,checkedAt,lastCompleteAt,stale,partial,staleIds=[],retryAfterMs,balanceComplete}=await rpc({action:'invoices'});
   if(refreshQueued)return;
   if(!Array.isArray(invoices)||!Number.isFinite(retryAfterMs))throw Error('History unavailable');
   scheduleHistory(Math.max(1000,retryAfterMs));
   const confirmed=balanceComplete&&!stale?updatedAt:lastCompleteAt;
-  $('historyTime').textContent=(stale?'Could not update invoices. ':partial?'Some orders could not be updated. ':'')+
-   (confirmed?'Last complete check '+new Date(confirmed).toLocaleString('en-GB')+' · ':'')+'Checked every 12 hours';
+  const history=$('historyTime');
+  history.textContent=stale?'Could not update invoices. ':partial?'Some orders could not be updated. ':'';
+  function timestamp(ms){
+   const el=document.createElement('time'),at=new Date(ms);
+   el.dateTime=at.toISOString();
+   el.textContent=at.toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+   el.title=at.toLocaleString('en-GB',{timeZoneName:'short'});
+   return el;
+  }
+  function checkTime(label,ms){
+   const line=document.createElement('span');
+   line.append(label+' ',timestamp(ms));
+   history.append(line);
+  }
+  if(confirmed)checkTime('Last complete check',confirmed);
+  if(Number.isFinite(checkedAt))checkTime('Next check if open',checkedAt+43200000);
+  else history.append('Checked every 12 hours while open');
   if(stale&&!updatedAt){
    showUnavailable();return;
   }

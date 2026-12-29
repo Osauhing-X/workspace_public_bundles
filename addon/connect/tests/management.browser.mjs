@@ -78,7 +78,10 @@ try{
  await f.getByText('0 of 1 saved',{exact:false}).waitFor({timeout:12000});
  await f.getByText('All paid',{exact:true}).waitFor();
  const history=await f.locator('#historyTime').innerText();
- assert.match(history,/Last complete check .*Checked every 12 hours/);
+ assert.match(history,/Last complete check .*Next check/s);
+ const times=await f.locator('#historyTime time').evaluateAll(nodes=>nodes.map(node=>Date.parse(node.dateTime)));
+ assert.equal(times.length,2);
+ assert.equal(times[1]-times[0],12*60*60*1000);
  const saved=resolve(process.env.CORE_DATA_PATH,'type_packages/connect-test/data/invoices/in_ABC.paid.pdf');
  assert.equal(fs.existsSync(saved),false);
  await page.reload();
