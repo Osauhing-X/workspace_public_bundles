@@ -290,12 +290,42 @@ try{
   assert.equal(copy.suggestedFilename(),filename);
   assert.deepEqual(fs.readFileSync(await copy.path()),fs.readFileSync(resolve(archive,filename)));
  }
+ // Locally saved versions stay together after an invoice leaves the recent list.
+ const olderHistory=async route=>{
+  const req=route.request();
+  if(req.method()!=='POST'||req.postDataJSON()?.action!=='invoices')return route.continue();
+  const response=await route.fetch();
+  const json=await response.json(),data=json.result??json;
+  data.invoices=data.invoices.filter(b=>b.id!=='in_due');
+  data.more=true;
+  await route.fulfill({response,json});
+ };
+ await page.route('**/api/CRUD*',olderHistory);
+ await f.locator('#refresh').click();
+ await f.locator('#archive').getByText(/Older invoices are available/).waitFor({timeout:5000});
+ await paidRow.getByText('in_due.paid.pdf',{exact:true}).waitFor({timeout:5000});
+ assert.equal(await paidRow.locator('.earlier').count(),1);
+ assert.equal(await paidRow.locator('strong').count(),0);
+ assert.match(await f.locator('#archive').innerText(),/Plus 1 earlier copy/);
+ await page.setViewportSize({width:320,height:820});
+ assert.ok(await f.locator('body').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+ if(process.env.UI_CAPTURE)await paidRow.screenshot({path:process.env.UI_CAPTURE+'/copies-archive.png'});
+ await page.unroute('**/api/CRUD*',olderHistory);
  // A refresh can lose both sources without navigating away. Never leave
  // the old balance rows or download controls active in that case.
  const filesOffline=route=>route.fulfill({status:503,json:{error:'Unavailable'}});
- await page.route('**/api/files*',filesOffline);
  await page.route('**/api/CRUD*',unavailable);
  await f.locator('#refresh').click();
+ await f.locator('#balance').getByText('Payment status unavailable').waitFor({timeout:5000});
+ assert.equal(await paidRow.locator('.earlier').count(),1);
+ assert.equal(await f.locator('.bill').filter({hasText:'in_due.unpaid.pdf'}).count(),0);
+ assert.equal(await paidRow.locator('strong').count(),0);
+ const archived=page.waitForEvent('download',{timeout:5000});
+ await paidRow.getByRole('button',{name:/Earlier PDF/}).click();
+ assert.deepEqual(fs.readFileSync(await (await archived).path()),originalPdf);
+ await page.route('**/api/files*',filesOffline);
+ await f.locator('#refresh').click();
+ await f.locator('#archive').getByText(/or open the local archive/).waitFor({timeout:5000});
  await f.locator('#balance').getByText('Payment status unavailable').waitFor({timeout:5000});
  assert.equal(await f.locator('.bill').count(),0);
  assert.match(await f.locator('#archive').innerText(),/local archive/i);

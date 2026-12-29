@@ -34,7 +34,7 @@ code{font-size:16px;letter-spacing:.11em;display:inline-block;margin-top:14px}
 .bill .earlier button{background:transparent;color:inherit;border:1px solid var(--line)}
 .bill small{display:block;color:var(--muted)}
 .bill button{min-height:34px;padding:6px 10px}
-@media(max-width:500px){.bill{grid-template-columns:1fr auto}.bill button{grid-column:1/-1}}
+@media(max-width:500px){.bill{grid-template-columns:1fr auto}.bill button{grid-column:1/-1}.bill.archived{grid-template-columns:1fr;gap:6px}.bill.archived>button{margin-top:6px}.bill .earlier button{width:100%}}
 .overview{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;color:var(--muted)}
 .overview:has(#balance[hidden]){display:none}
 .overview{margin-top:16px}
@@ -178,6 +178,28 @@ async function sync(){
  status.textContent='Checking invoices…';
  payments.replaceChildren();
  let available=true;
+ const local=new Map();
+ let earlierCopies=0;
+ function attachEarlier(row,id,number){
+  const name=id+'.unpaid.pdf';
+  const previous=local.get(name);
+  if(!previous)return;
+  previous.className='earlier';
+  previous.firstElementChild.remove();
+  const button=previous.querySelector('button');
+  button.textContent='Earlier PDF ↓';
+  button.setAttribute('aria-label','Earlier PDF '+number+' saved before payment');
+  row.append(previous);
+  local.delete(name);
+  earlierCopies++;
+ }
+ function groupArchivedCopies(){
+  for(const [name,row] of local){
+   if(!name.endsWith('.paid.pdf'))continue;
+   const id=name.slice(0,-'.paid.pdf'.length);
+   attachEarlier(row,id,id);
+  }
+ }
  try{
   const directory='invoices';
   let folder=false,saved=0,files=new Set();
@@ -186,7 +208,7 @@ async function sync(){
    folder=root.result.some(row=>row.name===directory&&row.directory);
    if(folder)files=new Set((await file({operation:'list',path:directory})).result.filter(row=>!row.directory&&/^in_[a-zA-Z0-9]{1,100}(?:[.](?:paid|unpaid))?\.pdf$/.test(row.name)).map(row=>row.name));
   }catch{available=false}
-  const local=new Map();
+
   function enable(button,path){
    button.disabled=false;button.textContent='Download PDF ↓';
    button.setAttribute('aria-label','Download PDF '+path.split('/').pop());
@@ -197,7 +219,7 @@ async function sync(){
    for(const name of files){
     if(!known.has(name.slice(0,-4)))continue;
     const row=document.createElement('div'),label=document.createElement('div'),source=document.createElement('small'),button=document.createElement('button');
-    row.className='bill';label.textContent=name;source.textContent=name.endsWith('.unpaid.pdf')?'Saved before payment':name.endsWith('.paid.pdf')?'Saved after payment':'Earlier local copy';
+    row.className='bill archived';label.textContent=name;source.textContent=name.endsWith('.unpaid.pdf')?'Saved before payment':name.endsWith('.paid.pdf')?'Saved after payment':'Earlier local copy';
     enable(button,directory+'/'+name);
     row.append(label,source,button);payments.append(row);local.set(name,row);
    }
@@ -255,7 +277,7 @@ async function sync(){
    if(next-now<=43200000)deadlineTimer=setTimeout(renderDeadlines,next-now);
   }
   const seen=new Set();
-  let earlierCopies=0;
+
   for(const bill of invoices){
    if(typeof bill?.id!=='string'||!/^in_[a-zA-Z0-9]{1,100}$/.test(bill.id)||seen.has(bill.id))continue;
    seen.add(bill.id);
@@ -272,17 +294,7 @@ async function sync(){
    amount.textContent=price(bill.amount);
    row.append(label,amount,button);
    local.get(name)?.remove();local.delete(name);
-   const previousName=bill.id+'.unpaid.pdf';
-   const previous=paid&&local.get(previousName);
-   if(previous){
-    previous.className='earlier';
-    previous.firstElementChild.remove();
-    previous.lastElementChild.textContent='Earlier PDF ↓';
-    previous.lastElementChild.setAttribute('aria-label','Earlier PDF '+bill.number+' saved before payment');
-    row.append(previous);
-    local.delete(previousName);
-    earlierCopies++;
-   }
+   if(paid)attachEarlier(row,bill.id,bill.number);
    payments.insertBefore(row,local.values().next().value??null);
    const hasCopy=files.has(name)&&current.savedInvoices?.includes(key);
    if(hasCopy){
@@ -327,6 +339,7 @@ async function sync(){
     (earlierCopies?' Plus '+earlierCopies+' earlier '+(earlierCopies===1?'copy.':'copies.'):'')+
     (more?' Older invoices are available in Iseteenindus.':'');
   }
+  groupArchivedCopies();
   renderDeadlines();
   report();
  }catch{
@@ -336,6 +349,7 @@ async function sync(){
   showUnavailable();
  }finally{syncing=false;if(refreshQueued&&!saving)sync()}
  function showUnavailable(){
+  groupArchivedCopies();
   $('balance').hidden=false;
   $('balance').dataset.state='unknown';
   $('balance').textContent='Payment status unavailable';
