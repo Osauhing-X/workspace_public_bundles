@@ -270,12 +270,20 @@ async function sync(){
    row.append(label,amount,button);
    local.get(name)?.remove();local.delete(name);
    payments.insertBefore(row,local.values().next().value??null);
-   if(files.has(name)&&current.savedInvoices?.includes(key)){
-    saved++;enable(button,path);continue;
+   const hasCopy=files.has(name)&&current.savedInvoices?.includes(key);
+   if(hasCopy){
+    saved++;
+    if(paid||!bill.pdf){enable(button,path);continue}
+    const downloadCopy=document.createElement('button');
+    enable(downloadCopy,path);
+    row.insertBefore(downloadCopy,button);
+    button.style.gridColumn='1/-1';
+    button.title='Check this invoice and save its paid copy if payment has cleared.';
    }
-   button.textContent=bill.pdf?'Save PDF':'PDF unavailable';
+   const saveLabel=hasCopy?'Save latest PDF':'Save PDF';
+   button.textContent=bill.pdf?saveLabel:'PDF unavailable';
    button.disabled=!available||!bill.pdf;
-   button.setAttribute('aria-label','Save PDF '+bill.number);
+   button.setAttribute('aria-label',saveLabel+' '+bill.number);
    button.onclick=async()=>{
     if(saving||waiting)return;
     saving=true;
@@ -292,8 +300,9 @@ async function sync(){
      current.savedInvoices=[...new Set([...(current.savedInvoices??[]),savedKey])];
      saving=false;
      await sync();
+     if(hasCopy&&savedKey===key&&status.isConnected&&!syncing&&!refreshQueued&&$('balance').dataset.state!=='unknown')status.append(' No paid PDF yet. Your saved copy is unchanged.');
     }catch{
-     button.disabled=false;button.textContent='Save PDF';
+     button.disabled=false;button.textContent=saveLabel;
      status.textContent='Could not save this invoice. Refresh and retry. Existing files are unchanged.';
     }finally{saving=false;if(refreshQueued&&!syncing)sync()}
    };

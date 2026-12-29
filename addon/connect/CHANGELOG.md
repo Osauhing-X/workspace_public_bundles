@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.23
+
+- Save a paid invoice manually even if its unpaid copy was already archived. Keep both versions and the existing 12-hour schedule.
+
 ## 1.1.22
 
 - Show a pending payment check instead of the previous balance while invoices refresh.
