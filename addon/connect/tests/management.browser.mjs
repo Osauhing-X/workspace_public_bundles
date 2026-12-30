@@ -14,7 +14,7 @@ process.env.NODE_OPTIONS='--import='+new URL('./catalogue-fixture.mjs',import.me
 process.env.CORE_CATALOGUE_TEST_ENDPOINT='https://iseteenindus.oux.ee/@_account/connect/order';
 const fixture=await workMailRuntime(),browser=await chromium.launch();
 try{
- const path=resolve(process.env.CORE_DATA_PATH,'type_packages','connect-test','code');fs.cpSync(fileURLToPath(new URL('../',import.meta.url)),path,{recursive:true});fs.writeFileSync(path+'/api/fixture.mjs',`import {manage as handler} from './manage.mjs';export const manage=async ctx=>{const output=await handler({...ctx,fetch:async(url,request)=>{const {operation}=JSON.parse(request.body);if(operation==='checkout'&&JSON.parse(request.body).days===6)return Response.json({status:'expired',test_mode:true});if(operation==='checkout')return Response.json({status:'open',url:'https://checkout.stripe.com/test',test_mode:true});if(operation==='invoices'&&ctx.payload.state.invoiceHistory&&!(ctx.payload.state.invoiceHistory.needsRefresh===true&&ctx.payload.state.previousOrders?.length===1))throw Error('Repeated invoice request');if(operation==='status'&&['requested','completed'].includes(ctx.payload.state.subscription?.cancellation)&&!ctx.payload.state.pendingSecret)return Response.json({test_mode:true,active:false,mode:'inactive',canCancel:false,canReorder:true,cancellation:'completed'});return Response.json({test_mode:true,...(operation==='packages'?{packages:['fixture']}:operation==='pdf'?{base64:Buffer.from('%PDF-1.7\\n%%EOF').toString('base64'),id:JSON.parse(request.body).invoiceId,...(JSON.parse(request.body).invoiceId==='in_due'&&!(ctx.payload.state.fixtureDueChecks>=2)?{invoice:{id:'in_due',number:'TEST-DUE',amount:235,dueAt:1700000000,status:'open',pdf:true}}:JSON.parse(request.body).invoiceId==='in_due'?{invoice:{id:'in_due',number:'TEST-DUE',amount:235,paidAt:1700000500,status:'paid',pdf:true}}:{})}:operation==='invoices'?{balanceComplete:true,invoices:ctx.payload.state.subscription?.serviceId==='sub_next'&&request.headers.authorization==='Bearer '+ctx.payload.state.secret?[{id:'in_due',number:'TEST-DUE',amount:235,dueAt:1700000000,status:'open',pdf:true},{id:'in_pending',number:'TEST-OPEN',amount:500,dueAt:4102444800,status:'open',pdf:false}]:[{id:'in_ABC',number:'TEST-2026-01',pdf:true,amount:300,paidAt:1700000000}]}:{serviceId:ctx.payload.state.pendingSecret?'sub_next':'sub_X',active:true,canCancel:operation!=='cancel',cancellation:operation==='cancel'?'requested':null,mode:'recurring',meter:{amount:600,completed:6,accepted:6,start:1700000000,end:1703000000}})})}});if(ctx.payload.body?.invoiceId==='in_due'&&ctx.payload.body?.action==='pdf'&&output.state)output.state.fixtureDueChecks=(ctx.payload.state.fixtureDueChecks??0)+1;return output};`);const manifest=JSON.parse(fs.readFileSync(path+'/manifest.json'));
+ const path=resolve(process.env.CORE_DATA_PATH,'type_packages','connect-test','code');fs.cpSync(fileURLToPath(new URL('../',import.meta.url)),path,{recursive:true});fs.writeFileSync(path+'/api/fixture.mjs',`import {manage as handler} from './manage.mjs';export const manage=async ctx=>{const output=await handler({...ctx,fetch:async(url,request)=>{const {operation}=JSON.parse(request.body);if(operation==='checkout'&&JSON.parse(request.body).days===6)return Response.json({status:'expired',test_mode:true});if(operation==='checkout')return Response.json({status:'open',url:'https://checkout.stripe.com/test',test_mode:true});if(operation==='invoices'&&ctx.payload.state.invoiceHistory&&!(ctx.payload.state.invoiceHistory.needsRefresh===true&&ctx.payload.state.previousOrders?.length===1))throw Error('Repeated invoice request');if(operation==='status'&&['requested','completed'].includes(ctx.payload.state.subscription?.cancellation)&&!ctx.payload.state.pendingSecret)return Response.json({test_mode:true,active:false,mode:'inactive',canCancel:false,canReorder:true,cancellation:'completed'});return Response.json({test_mode:true,...(operation==='packages'?{packages:['fixture']}:operation==='pdf'?{base64:Buffer.from('%PDF-1.7\\n%%EOF').toString('base64'),id:JSON.parse(request.body).invoiceId,...(JSON.parse(request.body).invoiceId==='in_due'&&!(ctx.payload.state.fixtureDueChecks>=2)?{invoice:{id:'in_due',number:'TEST-DUE',amount:235,dueAt:1700000000,status:'open',pdf:true}}:JSON.parse(request.body).invoiceId==='in_due'?{invoice:{id:'in_due',number:'TEST-DUE',amount:235,paidAt:1700000500,status:'paid',pdf:true}}:{})}:operation==='invoices'?{balanceComplete:true,paymentsComplete:true,invoices:ctx.payload.state.subscription?.serviceId==='sub_next'&&request.headers.authorization==='Bearer '+ctx.payload.state.secret?[{id:'in_due',number:'TEST-DUE',amount:235,dueAt:1700000000,status:'open',pdf:true},{id:'in_pending',number:'TEST-OPEN',amount:500,dueAt:4102444800,status:'open',pdf:false}]:[{id:'in_ABC',number:'TEST-2026-01',pdf:true,amount:300,paidAt:1700000000}]}:{serviceId:ctx.payload.state.pendingSecret?'sub_next':'sub_X',active:true,canCancel:operation!=='cancel',cancellation:operation==='cancel'?'requested':null,mode:'recurring',meter:{amount:600,completed:6,accepted:6,start:1700000000,end:1703000000}})})}});if(ctx.payload.body?.invoiceId==='in_due'&&ctx.payload.body?.action==='pdf'&&output.state)output.state.fixtureDueChecks=(ctx.payload.state.fixtureDueChecks??0)+1;return output};`);const manifest=JSON.parse(fs.readFileSync(path+'/manifest.json'));
  manifest.ui.data.entry='api/fixture.mjs';const registry=readExtensionRegistry();
  registry.installed.push({instance_id:'connect-test',manifest,installed_path:path,enabled:true,runtime_status:'ready',source:{type:'github',verified_owner:'osauhing-x',repository:'https://github.com/Osauhing-X/workspace_public_bundles',branch:'dev/connect-management',path:'addon/connect'}});
  saveExtensionRegistry(registry);
@@ -114,7 +114,7 @@ try{
  await f.getByText('0 of 1 saved',{exact:false}).waitFor({timeout:12000});
  await f.getByText('All paid',{exact:true}).waitFor();
  const history=await f.locator('#historyTime').innerText();
- assert.match(history,/Last complete check .*Next check/s);
+ assert.match(history,/Last complete balance check .*Next check/s);
  const times=await f.locator('#historyTime time').evaluateAll(nodes=>nodes.map(node=>Date.parse(node.dateTime)));
  assert.equal(times.length,2);
  assert.equal(times[1]-times[0],12*60*60*1000);
@@ -274,6 +274,7 @@ try{
   const response=await route.fetch();
   const json=await response.json();
   (json.result??json).balanceComplete=false;
+  (json.result??json).paymentsComplete=false;
   if(oldOrderOffline)Object.assign(json.result??json,{partial:true,staleIds:['in_due']});
   await route.fulfill({response,json});
  };
@@ -282,7 +283,8 @@ try{
  await f.locator('#balance').getByText(/Partial update.*1 unpaid.*5[.]00 due.*2[.]35 previously due/).waitFor();
  assert.doesNotMatch(await f.locator('#balance').innerText(),/7[.]35|overdue/);
  assert.equal(await f.locator('.bill').filter({hasText:'TEST-DUE'}).getAttribute('data-state'),'unknown');
- assert.match(await f.locator('#historyTime').innerText(),/Last complete check/);
+ assert.match(await f.locator('#historyTime').innerText(),/Last complete balance check/);
+ assert.match(await f.locator('#historyTime').innerText(),/latest observed payments only; payment history is incomplete/);
  for(const width of [320,1280]){
   await page.setViewportSize({width,height:820});
   assert.ok(await f.locator('.overview').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
@@ -351,7 +353,7 @@ try{
   const response=await route.fetch();
   const json=await response.json(),data=json.result??json;
   data.invoices=data.invoices.filter(b=>b.id!=='in_due');
-  data.more=true;
+  data.more=true;data.paymentsComplete=true;
   await route.fulfill({response,json});
  };
  await page.route('**/api/CRUD*',olderHistory);
