@@ -408,3 +408,35 @@ test('unpaid invoices cannot carry arbitrary payment metadata into the cache or 
  assert.equal(cached.result.stale,undefined);
  assert.equal(cached.state,undefined);
 });
+
+for(const test_mode of [false,undefined]){
+ for(const action of ['checkout','refresh','cancel','invoices','pdf','catalogue-list']){
+  test(action+' rejects '+(test_mode===false?'live':'unmarked')+' responses in sandbox',async()=>{
+   const installation='I'.repeat(43),secret='S'.repeat(43);
+   const state={installation,secret,...(action==='checkout'?{}:{subscription:{canCancel:true,serviceId:'example'}})};
+   const original=structuredClone(state);
+   const body={action,confirmed:true,mode:'recurring',email:'billing@example.invalid',serviceId:'example',invoiceId:'in_test'};
+   const payload={operation:action==='catalogue-list'?action:'write',installation_id:installation,body,state};
+   let calls=0;
+   const attempt=manage({payload,fetch:async()=>{
+    calls++;
+    return Response.json({
+     test_mode,active:true,canCancel:true,status:'open',url:'https://checkout.stripe.com/c/pay/example',
+     packages:['demo'],invoices:[{id:'in_test',status:'paid',amount:100,paidAt:1700000000}],
+     balanceComplete:true,paymentsComplete:true,id:'in_test',base64:'JVBERi0='
+    });
+   }});
+   if(action==='invoices'){
+    const {result,state:saved}=await attempt;
+    assert.equal(result.stale,true);
+    assert.notEqual(result.balanceComplete,true);
+    assert.deepEqual(result.invoices,[]);
+    assert.deepEqual(saved.invoiceHistory.invoices,[]);
+   }else{
+    await assert.rejects(attempt,/Invalid environment|Invalid catalogue|Invalid order status/);
+   }
+   assert.equal(calls,1);
+   assert.deepEqual(state,original);
+  });
+ }
+}
