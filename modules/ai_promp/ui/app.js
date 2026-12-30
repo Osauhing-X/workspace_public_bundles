@@ -6,7 +6,7 @@
   let baseline='', nextSwitch=null, catalog=[], selected=new Set(), importedManifest=null, history=[]; const pending=new Map();
   const fileInfo={'promp_and_api_endpoints.txt':'AI instructions & API contracts','development_requirements.txt':'Requirements & revision history','source_types_code_structure.txt':'Source structure specification','manifest.json':'Package configuration','bundle_folder_structure.txt':'Bundle directory structure'};
   const statuses={requirements:'Requirements',progress:'In progress',done:'Done'};
-  const slug=s=>s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,64).replace(/-$/,'');
+  const slug=s=>s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,63).replace(/-$/,'');
   function newKey(){
     if(typeof crypto.randomUUID==='function')return crypto.randomUUID();
     const bytes=crypto.getRandomValues(new Uint8Array(16));
@@ -22,7 +22,7 @@
   function layout(){
     const bundle=el('scope').value==='bundle';el('bundle').hidden=el('bundle-help').hidden=!bundle;
     document.querySelectorAll('[data-single]').forEach(x=>x.hidden=bundle);
-    el('integration-field').hidden=bundle||el('kind').value!=='integration';
+    el('integration-field').hidden=bundle||!['integration','service'].includes(el('kind').value);
     if(bundle&&!el('children').children.length)child();
   }
   function input(value,maxLength=100){const n=document.createElement('input');n.value=value??'';n.maxLength=maxLength;return n;}
@@ -34,12 +34,12 @@
   function child(data={}){
     if(el('children').children.length>=24)return msg('A bundle can have at most 24 child packages.',true);
     const wrap=document.createElement('div');wrap.className='card';const grid=document.createElement('div');grid.className='fields';
-    const name=input(data.name), id=input(data.id,64), version=input(data.version??'0.1.0',64), type=document.createElement('select'), integration=input(data.integrationId??data.integration_id,128);
-    kindOptions(type);type.value=Object.hasOwn(g.types,data.kind)?data.kind:'module';
+    const name=input(data.name), id=input(data.id,63), version=input(data.version??'0.1.0',64), type=document.createElement('select'), integration=input(data.integrationId??data.integration_id,128);
+    kindOptions(type);type.value=Object.hasOwn(g.types,g.displayKind(data))?g.displayKind(data):'module';
     let custom=!!data.id;
     name.addEventListener('input',()=>{if(!custom)id.value=slug(name.value);});
     id.addEventListener('input',()=>custom=!!id.value);
-    const i=label('Integration ID',integration);const show=()=>i.hidden=type.value!=='integration';show();type.addEventListener('change',show);
+    const i=label('Integration ID',integration);const show=()=>i.hidden=!['integration','service'].includes(type.value);show();type.addEventListener('change',show);
     grid.append(label('Name',name),label('ID',id),label('Type',type),label('Version',version),i);
     wrap.append(grid,removeButton(wrap,'children'));wrap.read=()=>({name:name.value,id:id.value,kind:type.value,version:version.value,integrationId:integration.value});el('children').append(wrap);
     return name;
@@ -127,7 +127,7 @@
         const m=JSON.parse(await file.text());const valid=v=>typeof v==='string'&&/^[a-z0-9][a-z0-9_.-]{0,127}$/i.test(v);
         if(!valid(m?.id)||!Object.hasOwn(g.types,m.kind))continue;
         const requires=(Array.isArray(m.requires)?m.requires:[]).map(d=>typeof d==='string'?d:d?.id).filter(valid).slice(0,50);
-        const p={id:m.id,name:typeof m.name==='string'?m.name.slice(0,100):m.id,kind:m.kind,requires:[...new Set(requires)]};
+        const p={id:m.id,name:typeof m.name==='string'?m.name.slice(0,100):m.id,kind:g.displayKind(m),requires:[...new Set(requires)]};
         const idx=catalog.findIndex(x=>x.id===p.id);if(idx>=0)catalog[idx]=p;else if(catalog.length<100)catalog.push(p);else continue;
         count++;
       }catch{ /* Ignore files that are not valid package manifests. */ }
@@ -266,7 +266,7 @@
     try{
       const brief=await g.importBrief(file), m=brief.previousManifest;
       switchSafely(()=>{
-        applyDevelopment({exported:true,form:{...m,scope:brief.children?'bundle':'individual',kind:m.kind??'module',integrationId:m.integration_id??'',connections:brief.connections},children:brief.children,cards:brief.cards});
+        applyDevelopment({exported:true,form:{...m,scope:brief.children?'bundle':'individual',kind:g.displayKind(m)??'module',integrationId:m.integration_id??'',connections:brief.connections},children:brief.children,cards:brief.cards});
         importedManifest=m;history=brief.history.slice(-5);el('development-mode').value='existing';el('existing').hidden=false;void loadList();msg('ZIP opened. Save it to add it to your developments.');
       });
     }catch(error){msg(error.message,true);}

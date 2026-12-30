@@ -58,3 +58,16 @@ for (const path of ["addon/connect","modules/ai_promp"]) {
     assert.throws(() => storedFolderEndpoint({kind:'domain', id:target.id}), {status:400});
   });
 }
+
+test('AI Prompt emits valid Core manifests for all five displayed types', async () => {
+  await import('../modules/ai_promp/ui/generator.js');
+  const {packageDisplayKind} = await core('src/lib/package_kind.js');
+  const {files, importBrief, zip} = globalThis.AIPrompt;
+  for (const kind of ['application','module','service','integration','addon']) {
+    const brief = files({kind, id:'demo-package', name:'Demo', version:'1.0.0',
+      integrationId:'ee.example.demo', cards:[{title:'Synthetic example'}]});
+    const {previousManifest:manifest} = await importBrief(zip(brief));
+    assert.deepEqual(validateManifest(manifest, manifest.kind).errors, [], kind);
+    assert.equal(packageDisplayKind({manifest}), kind);
+  }
+});

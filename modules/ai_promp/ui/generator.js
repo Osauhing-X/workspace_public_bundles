@@ -7,15 +7,21 @@
   const max = 4*1024*1024;
   const safe = /^(?:[a-zA-Z0-9_][a-zA-Z0-9_.-]*\/)*[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/;
   function clean(s, length=1000){return String(s??'').trim().slice(0,length);}
-  function manifest(input){
-    const id=clean(input.id,64), kind=clean(input.kind,32), name=clean(input.name,100);
+  function displayKind(m){
+    return m.kind==='integration'&&(m.service===true||(m.runtime?.type==='node'&&m.runtime.background===true))?'service':m.kind;
+  }
+  function manifest(input,index=0){
+    const id=String(input.id??'').trim(), kind=displayKind(input), name=clean(input.name,100);
     const version=clean(input.version,64);
-    if(!name||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id))throw Error('Use a name and a valid package ID (letters, numbers and hyphens).');
+    if(!name||id.length<2||id.length>63||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id))throw Error('Use a name and a valid package ID (2-63 lowercase letters, numbers and hyphens).');
     if(!Object.hasOwn(types,kind))throw Error('Choose a Workspace package type.');
     if(!/^\d+\.\d+\.\d+(?:-[0-9a-z.-]+)?$/i.test(version))throw Error('Use a version such as 0.1.0.');
     const d={schema_version:1,id,kind,version,name,description:clean(input.description,400),environment:[],actions:[],cron:[],runtime:{type:'none'}};
-    if(kind==='integration')d.integration_id=clean(input.integrationId,128);
-    if(kind==='integration'&&!/^[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)+$/i.test(d.integration_id))throw Error('Enter an integration ID such as ee.company.inventory.');
+    if(!d.description)delete d.description;
+    if(kind==='application')d.runtime={type:'static',document_root:'public',port:4173+index};
+    if(kind==='service'){d.kind='integration';d.service=true;}
+    if(d.kind==='integration')d.integration_id=String(input.integrationId??input.integration_id??'').trim();
+    if(d.kind==='integration'&&(d.integration_id.length>128||!/^[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)+$/.test(d.integration_id)))throw Error('Enter an integration ID such as ee.company.inventory.');
     return d;
   }
   function files(input, now=new Date()){
@@ -25,21 +31,23 @@
     const manifests=children.map(manifest);
     if(new Set(manifests.map(m=>m.id)).size!==manifests.length)throw Error('Use a different package ID for each package.');
     const old=input.previousManifest;
-    if(existing&&!bundle&&old&&(old.kind!==manifests[0].kind||old.id!==manifests[0].id))throw Error('An existing package must keep its ID and type.');
+    if(existing&&!bundle&&old&&(displayKind(old)!==displayKind(manifests[0])||old.id!==manifests[0].id))throw Error('An existing package must keep its ID and type.');
+    if(existing&&!bundle&&old?.integration_id&&old.integration_id!==manifests[0].integration_id)throw Error('An existing package must keep its integration ID.');
     const cards=(input.cards??[]).slice(0,100).map((c,i)=>({id:clean(c.id,80)||'item-'+(i+1),status:statuses.includes(c.status)?c.status:'requirements',title:clean(c.title,200),description:clean(c.description,3000)})).filter(c=>c.title);
     if(!cards.length)throw Error('Add at least one requirement.');
     const deps=clean(input.connections,10000)||'No selected connections. Do not invent endpoints.';
-    const manifestDocument=bundle?{developmentScope:'bundle',name:clean(input.name,100),packages:manifests.map(m=>({id:m.id,kind:m.kind,path:types[m.kind]+'/'+m.id+'/manifest.json'}))}:({...((existing&&old)||{}),...manifests[0],...(existing&&old?{environment:old.environment??[],actions:old.actions??[],cron:old.cron??[],runtime:old.runtime??{type:'none'}}:{})});
+    const manifestDocument=bundle?{developmentScope:'bundle',name:clean(input.name,100),packages:manifests.map(m=>({id:m.id,kind:displayKind(m),path:types[displayKind(m)]+'/'+m.id+'/manifest.json'}))}:({...((existing&&old)||{}),...manifests[0],...(existing&&old?{environment:old.environment??[],actions:old.actions??[],cron:old.cron??[],runtime:old.kind==='application'&&(!old.runtime||old.runtime.type==='none')?manifests[0].runtime:old.runtime??manifests[0].runtime}:{})});
+    if(!bundle&&!manifests[0].description)delete manifestDocument.description;
     if(bundle&&!manifestDocument.name)throw Error('Enter a bundle name.');
     const history=Array.isArray(input.history)?input.history.slice(-19):[];
     const o=Object.create(null);
     const out=(p,v)=>{o[p]=typeof v==='string'?v:JSON.stringify(v,null,2)+'\n';};
     out('manifest.json',manifestDocument);
-    if(bundle) for(const m of manifests)out(types[m.kind]+'/'+m.id+'/manifest.json',m);
+    if(bundle) for(const m of manifests)out(types[displayKind(m)]+'/'+m.id+'/manifest.json',m);
     out('development_requirements.txt','DEVELOPMENT REQUIREMENTS\n\n'+statuses.map(s=>'['+s.toUpperCase()+']\n'+cards.filter(c=>c.status===s).map(c=>'- '+c.title+'\n  '+c.description).join('\n')).join('\n\n')+'\n\n--- WORKSPACE HISTORY JSON ---\n'+JSON.stringify([...history,{date:now.toISOString(),cards}],null,2)+'\n');
     out('promp_and_api_endpoints.txt',(existing?'UPDATE AN EXISTING WORKSPACE PACKAGE. Preserve existing source, identity and unrelated behavior.':'CREATE WORKSPACE PACKAGE SOURCE. The attached files are a development brief, not an installed package.')+'\nRead development_requirements.txt as individual Kanban cards. Implement outstanding requirements; keep already completed behavior. Verify current Core APIs, permission model and manifest schema against official Workspace sources. Do not change Core UI or hard-code access tokens. Use only approved package dependencies and never treat these notes as access grants. Add tests.\n\nAPI CONTRACT NOTES (verify before use)\n'+deps+'\n');
-    out('source_types_code_structure.txt','Workspace package types\n\n'+Object.entries(types).map(([type,path])=>type+': '+path+'/<package-id>/manifest.json').join('\n')+'\n\nKeep code, optional ui/, and documentation inside each package. Use the supported Core sandbox and declared APIs. An api/ directory alone must not grant access.\n');
-    out('bundle_folder_structure.txt',(bundle?'Development bundle (root manifest is a brief, not an installable Core manifest):\n  manifest.json\n'+manifestDocument.packages.map(p=>'  '+p.path).join('\n'):'Individual package ['+manifests[0].kind+']: manifest.json belongs at the package root.')+'\n');
+    out('source_types_code_structure.txt','Workspace package types\n\n'+Object.entries(types).map(([type,path])=>type+': '+path+'/<package-id>/manifest.json').join('\n')+'\n\nKeep code, optional ui/, and documentation inside each package. Use the supported Core sandbox and declared APIs. Use kind integration with service: true for Services. For new static Applications create public/index.html and review the placeholder runtime.port before installation. Preserve existing runtime settings. Folder membership grants no API or data access. Published JSON requires both approvals for the exact caller, target, verb and logical path, for example GET /data/folder?id=calendar&path=/users. Never assume a general RPC endpoint exists.\n');
+    out('bundle_folder_structure.txt',(bundle?'Development bundle (root manifest is a brief, not an installable Core manifest):\n  manifest.json\n'+manifestDocument.packages.map(p=>'  '+p.path).join('\n'):'Individual package ['+displayKind(manifests[0])+']: manifest.json belongs at the package root.')+'\n');
     return o;
   }
   function crc(bytes){let c=-1;for(const b of bytes){c^=b;for(let i=0;i<8;i++)c=(c>>>1)^(-(c&1)&0xedb88320);}return(c^-1)>>>0;}
@@ -87,5 +95,5 @@
     const children=previousManifest.developmentScope==='bundle'?(previousManifest.packages??[]).slice(0,24).map(x=>JSON.parse(result[x.path])):undefined;
     return {previousManifest,children,history,cards:history.at(-1)?.cards??[],connections:(result['promp_and_api_endpoints.txt']??'').split('API CONTRACT NOTES (verify before use)\n')[1]?.trim()??''};
   }
-  root.AIPrompt=Object.freeze({files,zip,importBrief,manifest,types});
+  root.AIPrompt=Object.freeze({files,zip,importBrief,manifest,types,displayKind});
 })(globalThis);

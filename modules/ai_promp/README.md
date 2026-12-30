@@ -17,3 +17,7 @@ The ZIP holds a proposed manifest, prompt/API notes, requirements and folder gui
 ## Run tests
 
 From this package root, run `node --test`. No dependencies are required.
+
+## Core manifest compatibility
+
+Service uses a stable Integration ID and exports as `kind: "integration"` with `service: true` under `services/`. Enter that ID when reopening an older Service brief that lacks it. New Application briefs suggest a static `public/` root and example ports starting at 4173. Review the port and create the site files before installation. An individual imported manifest keeps its existing runtime. The generated ZIP is a development brief. It contains no runnable site, credentials or automatic grants.

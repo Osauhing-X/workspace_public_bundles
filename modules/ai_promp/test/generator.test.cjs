@@ -39,3 +39,39 @@ test('rejects corrupted ZIP contents',async()=>{
   raw[50]^=0xff;
   await assert.rejects(importBrief(new Blob([raw])),/integrity/);
 });
+
+test('service identity survives brief and ZIP round trips without turning into an integration',async()=>{
+  const service={...fixture,kind:'service',integrationId:'ee.example.sync'};
+  const data=files(service);
+  const read=await importBrief(zip(data));
+  assert.equal(read.previousManifest.kind,'integration');
+  assert.equal(read.previousManifest.service,true);
+  assert.equal(global.AIPrompt.displayKind(read.previousManifest),'service');
+  assert.throws(()=>files({...service,...read,mode:'existing',kind:'integration'}),/keep/);
+  assert.throws(()=>files({...service,...read,mode:'existing',integrationId:'ee.example.changed'}),/integration ID/);
+  const legacy={...fixture,kind:'service'};
+  const migrated=files({...service,mode:'existing',previousManifest:legacy});
+  assert.equal(JSON.parse(migrated['manifest.json']).service,true);
+  assert.throws(()=>files({...service,integrationId:''}),/integration ID/);
+});
+test('bundle preserves service path and separates application port suggestions',async()=>{
+  const children=[{...fixture,kind:'service',integrationId:'ee.example.sync'},
+    ...['alpha','beta'].map(id=>({...fixture,id,kind:'application',description:''}))];
+  const bundle=files({...fixture,scope:'bundle',children});
+  const restored=await importBrief(zip(bundle));
+  assert.equal(restored.previousManifest.packages[0].path,'services/toolaud/manifest.json');
+  assert.equal(restored.children[0].service,true);
+  assert.notEqual(restored.children[1].runtime.port,restored.children[2].runtime.port);
+  assert.ok(!('description' in restored.children[1]));
+  const again=files({...fixture,...restored,scope:'bundle'});
+  assert.equal(again['services/toolaud/manifest.json'],bundle['services/toolaud/manifest.json']);
+});
+
+test('repairs obsolete empty Application runtime but preserves a configured runtime',()=>{
+  const app={...fixture,kind:'application',mode:'existing'};
+  const exportRuntime=runtime=>JSON.parse(files({...app,previousManifest:{...fixture,kind:'application',runtime}})['manifest.json']).runtime;
+  assert.equal(exportRuntime({type:'none'}).type,'static');
+  const configured={type:'node',port:4100,command:['node','server.js']};
+  assert.deepEqual(exportRuntime(configured),configured);
+  for(const id of ['a','x'.repeat(64)])assert.throws(()=>files({...fixture,id}),/valid package ID/);
+});
