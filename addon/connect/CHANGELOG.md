@@ -3,6 +3,7 @@
 ## 1.1.29
 
 - Require the current Core installation ID before displaying saved billing data or using an existing order. Unbound records stay untouched.
+- Discard payment timestamps and unexpected payment metadata on outstanding invoices.
 
 ## 1.1.28
 

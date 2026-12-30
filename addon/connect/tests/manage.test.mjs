@@ -389,3 +389,22 @@ test('same billing email keeps checkout, invoice cache and cancellation scoped t
  await assert.rejects(a('cancel',{serviceId:'sub_A',confirmed:true}));
  assert.deepEqual(calls.filter(([,op])=>op==='cancel'),[['A','cancel']]);
 });
+
+test('unpaid invoices cannot carry arbitrary payment metadata into the cache or UI',async()=>{
+ const installation='I'.repeat(43);
+ const state={installation,secret:'S'.repeat(43),subscription:{}};
+ const invoice={id:'in_open',status:'open',amount:1250,paidAt:{internal:'private-field'}};
+ const output=await manage({payload:{installation_id:installation,operation:'write',state,body:{action:'invoices'}},
+  fetch:async()=>Response.json({test_mode:true,invoices:[invoice],balanceComplete:true,paymentsComplete:true})});
+ for(const view of [output.result,output.state.invoiceHistory]){
+  assert.equal(view.invoices[0].status,'open');
+  assert.equal(view.invoices[0].paidAt,null);
+  assert.equal(JSON.stringify(view).includes('private-field'),false);
+ }
+ output.state.invoiceHistory.invoices[0]=invoice;
+ const cached=await manage({payload:{installation_id:installation,operation:'write',state:output.state,body:{action:'invoices'}},
+  fetch:async()=>assert.fail('cache hit must stay local')});
+ assert.equal(cached.result.invoices[0].paidAt,null);
+ assert.equal(cached.result.stale,undefined);
+ assert.equal(cached.state,undefined);
+});
