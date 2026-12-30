@@ -85,7 +85,10 @@ export async function manage({payload,fetch}){
  if(body.action==='invoices'){
   if(state.installation!==id)throw Error('Missing installation');
   const now=Date.now(),cache=state.invoiceHistory;
-  const history=value=>({...value,retryAfterMs:Math.max(0,value.checkedAt+invoiceInterval-Date.now())});
+  const history=value=>{
+   const serverNow=Date.now();
+   return {...value,serverNow,retryAfterMs:Math.max(0,value.checkedAt+invoiceInterval-serverNow)};
+  };
   if(cache&&!cache.needsRefresh&&now>=cache.checkedAt&&now-cache.checkedAt<invoiceInterval)return {result:history(cache)};
   let next;
   const owners={};

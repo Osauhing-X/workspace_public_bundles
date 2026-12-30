@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.27
+
+- Use the Core clock for invoice deadlines even when the browser clock is wrong. Update overdue balances without an extra invoice request.
+
 ## 1.1.26
 
 - Show the latest payment status even when a manual PDF save fails. Keep earlier invoice copies and allow a retry.

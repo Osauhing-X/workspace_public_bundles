@@ -205,7 +205,9 @@ try{
   }));
   if(process.env.UI_CAPTURE)await f.locator('main').screenshot({path:process.env.UI_CAPTURE+'/connect-overdue-'+width+'.png'});
  }
- const deadline=Math.floor(await f.locator('body').evaluate(()=>Date.now())/1000)+300;
+ // The browser has advanced twelve hours. Invoice deadlines use the Core clock.
+ const deadline=Math.floor(Date.now()/1000)+300;
+ assert.ok(await f.locator('body').evaluate(()=>Date.now())>deadline*1000);
  const approaching=async route=>{
   const req=route.request();
   if(req.method()!=='POST'||req.postDataJSON()?.action!=='invoices')return route.continue();

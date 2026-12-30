@@ -224,9 +224,11 @@ async function sync(){
     row.append(label,source,button);payments.append(row);local.set(name,row);
    }
   }
-  const {invoices,more,updatedAt,checkedAt,lastCompleteAt,stale,partial,staleIds=[],retryAfterMs,balanceComplete}=await rpc({action:'invoices'});
+  const {invoices,more,updatedAt,checkedAt,lastCompleteAt,stale,partial,staleIds=[],serverNow,retryAfterMs,balanceComplete}=await rpc({action:'invoices'});
   if(refreshQueued)return;
   if(!Array.isArray(invoices)||!Number.isFinite(retryAfterMs))throw Error('History unavailable');
+  const receivedAt=performance.now();
+  const clockBase=Number.isFinite(serverNow)?serverNow:Date.now();
   scheduleHistory(Math.max(1000,retryAfterMs));
   const confirmed=balanceComplete&&!stale?updatedAt:lastCompleteAt;
   const history=$('historyTime');
@@ -253,7 +255,7 @@ async function sync(){
   const unverified=new Set(staleIds);
   const refreshRows=[];
   function renderDeadlines(){
-   const now=Date.now();
+   const now=clockBase+(performance.now()-receivedAt);
    const overdue=b=>b.status==='uncollectible'||(b.dueAt&&b.dueAt*1000<=now);
 
    const known=due.filter(b=>!stale&&!unverified.has(b.id));
@@ -274,7 +276,7 @@ async function sync(){
    for(const render of refreshRows)render(overdue);
    const next=Math.min(...due.filter(b=>b.dueAt&&b.status==='open'&&b.dueAt*1000>now).map(b=>b.dueAt*1000));
    // Update only the visible labels between scheduled history requests.
-   if(next-now<=43200000)deadlineTimer=setTimeout(renderDeadlines,next-now);
+   if(next-now<=43200000)deadlineTimer=setTimeout(renderDeadlines,Math.ceil(next-now));
   }
   const seen=new Set();
 

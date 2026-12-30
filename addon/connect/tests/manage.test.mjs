@@ -127,10 +127,15 @@ test('paid invoice history survives refresh and keeps a twelve hour server-side 
  }
  const first=await run();
  assert.equal(first.retryAfterMs,interval);
+ assert.equal(first.serverNow,now);
+ assert.equal(state.invoiceHistory.serverNow,undefined);
  assert.equal(first.invoices[0].private,undefined);
  await run('refresh');
  now+=interval-1;
- assert.equal((await run()).retryAfterMs,1);
+ const cached=await run();
+ assert.equal(cached.retryAfterMs,1);
+ assert.equal(cached.serverNow,now);
+ assert.equal(cached.checkedAt,first.checkedAt);
  assert.equal(calls,1);
  now++;
  const stale=await run();
