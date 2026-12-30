@@ -53,6 +53,7 @@ try{
  await page.route(catalogue,mixed);
  async function discover(show){
   await page.goto(fixture.origin+'/library/package');
+  await page.getByRole('combobox',{name:'Package display'}).selectOption('uninstalled-flat');
   await page.getByRole('heading',{name:'Public example',exact:true}).waitFor();
   await page.getByRole('heading',{name:'Local example',exact:true}).waitFor();
   const locked=page.locator('article').filter({has:page.getByRole('heading',{name:'Locked example',exact:true})});
@@ -402,6 +403,7 @@ try{
  const retry=page.getByRole('button',{name:'Retry previews'});
  await retry.waitFor();
  const search=page.locator('.discovery input[type=search]');
+ await page.getByRole('combobox',{name:'Package display'}).selectOption('uninstalled-flat');
  await search.fill('Fixture');
  await retry.press('Enter');
  await page.getByText("Synthetic module",{exact:true}).waitFor();
