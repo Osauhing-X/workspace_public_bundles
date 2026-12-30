@@ -77,7 +77,7 @@ code{font-size:16px;letter-spacing:.11em;display:inline-block;margin-top:14px}
 </section>
 <section><div class="eyebrow" id="costLabel">Billing options</div><div class="price" id="cost"></div><p id="usage"></p><p id="period"></p></section>
 </div>
-<section><div class="row"><div><h2>Invoices and payments</h2><p>Unpaid invoices and the five latest payments for this Workspace. For other installations, sign in to Iseteenindus.</p></div><button id="invoices">Open Iseteenindus ↗</button></div>
+<section><div class="row"><div><h2>Invoices and payments</h2><p>Unpaid invoices and up to five payments for this Workspace. For other installations, sign in to Iseteenindus.</p></div><button id="invoices">Open Iseteenindus ↗</button></div>
 <p role="status" id="archive"></p><div id="payments"></div></section>
 <p><small id="stamp"></small></p></div></main>
 <script>
@@ -228,7 +228,7 @@ async function sync(){
     row.append(label,source,button);payments.append(row);local.set(name,row);
    }
   }
-  const {invoices,more,updatedAt,checkedAt,lastCompleteAt,stale,partial,staleIds=[],serverNow,retryAfterMs,balanceComplete}=await rpc({action:'invoices'});
+  const {invoices,more,updatedAt,checkedAt,lastCompleteAt,stale,partial,staleIds=[],serverNow,retryAfterMs,balanceComplete,paymentsComplete}=await rpc({action:'invoices'});
   if(refreshQueued)return;
   if(!Array.isArray(invoices)||!Number.isFinite(retryAfterMs))throw Error('History unavailable');
   const receivedAt=performance.now();
@@ -237,6 +237,7 @@ async function sync(){
   const confirmed=balanceComplete&&!stale?updatedAt:lastCompleteAt;
   const history=$('historyTime');
   history.textContent=stale?'Could not update invoices. ':partial?'Some orders could not be updated. ':'';
+  if(paymentsComplete!==true||stale||partial)history.append('Showing latest observed payments only; payment history is incomplete. ');
   function timestamp(ms){
    const el=document.createElement('time'),at=new Date(ms);
    el.dateTime=at.toISOString();
@@ -249,7 +250,7 @@ async function sync(){
    line.append(label+' ',timestamp(ms));
    history.append(line);
   }
-  if(confirmed)checkTime('Last complete check',confirmed);
+  if(confirmed)checkTime('Last complete balance check',confirmed);
   if(Number.isFinite(checkedAt))checkTime('Next check if open',checkedAt+43200000);
   else history.append('Checked every 12 hours while open');
   if(stale&&!updatedAt){
@@ -276,7 +277,7 @@ async function sync(){
     if(previous.length)parts.push(price(previous.reduce((sum,b)=>sum+b.amount,0))+' previously due (unverified)');
     if(!due.length)parts.unshift('Payment status unavailable');
     balance.textContent=parts.join(' · ');
-   }else balance.textContent=due.length?outstanding:invoices.length?'All paid':'No invoices yet';
+   }else balance.textContent=due.length?outstanding:invoices.length?'All paid':paymentsComplete===true?'No invoices yet':'No unpaid invoices';
    for(const render of refreshRows)render(overdue);
    const next=Math.min(...due.filter(b=>b.dueAt&&b.status==='open'&&b.dueAt*1000>now).map(b=>b.dueAt*1000));
    // Update only the visible labels between scheduled history requests.
@@ -354,10 +355,10 @@ async function sync(){
    };
   }
   function report(){
-   status.textContent=!available?'Local archive unavailable.':!seen.size&&!local.size?(stale||!balanceComplete?'Invoice list unavailable.':'No invoices yet.'):
+   status.textContent=!available?'Local archive unavailable.':!seen.size&&!local.size?(stale||!balanceComplete?'Invoice list unavailable.':paymentsComplete===true?'No invoices yet.':'No payments observed in this check. Earlier history may be unavailable.'):
     (saved+local.size)+' of '+(seen.size+local.size)+' saved in data/invoices/.'+
     (earlierCopies?' Plus '+earlierCopies+' earlier '+(earlierCopies===1?'copy.':'copies.'):'')+
-    (more?' Older invoices are available in Iseteenindus.':'');
+    (more?(paymentsComplete===true?' Older invoices are available in Iseteenindus.':' More history may be available in Iseteenindus.'):'');
   }
   groupArchivedCopies();
   renderDeadlines();
