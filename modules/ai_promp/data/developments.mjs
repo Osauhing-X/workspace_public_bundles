@@ -26,7 +26,27 @@ export function handle({payload,actor}){
     if(!['requirements','progress','done'].includes(card.status))card.status='requirements';
     return card;
   });
-  const children=(Array.isArray(body.children)?body.children:[]).slice(0,24).map(x=>shape(x,{name:100,id:64,kind:32,version:64,integrationId:128}));
+  if(previous?.sourceManifest&&JSON.stringify(previous.sourceManifest)!==JSON.stringify(body.sourceManifest))
+    return {result:{error:'Imported source changed. Re-import the original ZIP as a separate development.'}};
+  const source=body.sourceManifest;
+  const bundle=source?.developmentScope==='bundle';
+  if(source&&bundle!==(form.scope==='bundle'))return {result:{error:'An imported development must keep its scope.'}};
+  if(bundle&&(!Array.isArray(source.packages)||!source.packages.length||source.packages.some(row=>!row?.original||row.original.id!==row.id)))
+    return {result:{error:'Missing original package settings. Re-import the original ZIP before saving.'}};
+  const children=[];
+  for(const x of (Array.isArray(body.children)?body.children:[]).slice(0,24)){
+    const child=shape(x,{name:100,id:64,kind:32,version:64,integrationId:128});
+    const row=bundle?source.packages.find(r=>r.id===child.id.trim()):null;
+    child.originId=x?.originId??row?.id??'';
+    if(row||child.originId){
+      if(x?.kind==='integration'&&(x.service===true||x.runtime?.type==='node'&&x.runtime.background===true))child.kind='service';
+      if(x?.integrationId===undefined&&typeof x?.integration_id==='string')child.integrationId=x.integration_id.slice(0,128);
+      if(!row||child.originId!==row.id||row.kind!==child.kind||
+         (row.original.integration_id&&row.original.integration_id!==child.integrationId))
+        return {result:{error:'An existing package must keep its ID, type and integration ID.'}};
+    }
+    children.push(child);
+  }
   const packageId=/^[a-z0-9][a-z0-9_.-]{0,127}$/i;
   const catalog=(Array.isArray(body.catalog)?body.catalog:[]).slice(0,100).map(p=>({...shape(p,{id:128,name:100,kind:32}),requires:(Array.isArray(p?.requires)?p.requires:[]).filter(s=>typeof s==='string'&&packageId.test(s)).slice(0,50)})).filter(p=>packageId.test(p.id)&&['application','module','service','integration','addon'].includes(p.kind));
   const selected=(Array.isArray(body.selected)?body.selected:[]).slice(0,100).filter(id=>catalog.some(p=>p.id===id));

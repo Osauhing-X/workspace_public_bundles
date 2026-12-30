@@ -36,12 +36,19 @@
     const wrap=document.createElement('div');wrap.className='card';const grid=document.createElement('div');grid.className='fields';
     const name=input(data.name), id=input(data.id,63), version=input(data.version??'0.1.0',64), type=document.createElement('select'), integration=input(data.integrationId??data.integration_id,128);
     kindOptions(type);type.value=Object.hasOwn(g.types,g.displayKind(data))?g.displayKind(data):'module';
+    const originId=data.originId??(importedManifest?.packages?.some(row=>row.original&&row.id===data.id)?data.id:'');
+    if(originId){
+      id.readOnly=true;type.disabled=true;integration.readOnly=!!importedManifest?.packages?.find(row=>row.id===originId)?.original?.integration_id;
+      const note=document.createElement('small');
+      note.textContent='Imported package. To change its identity, remove it and add a package with a new ID.';
+      wrap.append(note);
+    }
     let custom=!!data.id;
-    name.addEventListener('input',()=>{if(!custom)id.value=slug(name.value);});
+    name.addEventListener('input',()=>{if(!originId&&!custom)id.value=slug(name.value);});
     id.addEventListener('input',()=>custom=!!id.value);
     const i=label('Integration ID',integration);const show=()=>i.hidden=!['integration','service'].includes(type.value);show();type.addEventListener('change',show);
     grid.append(label('Name',name),label('ID',id),label('Type',type),label('Version',version),i);
-    wrap.append(grid,removeButton(wrap,'children'));wrap.read=()=>({name:name.value,id:id.value,kind:type.value,version:version.value,integrationId:integration.value});el('children').append(wrap);
+    wrap.append(grid,removeButton(wrap,'children'));wrap.read=()=>({originId,name:name.value,id:id.value,kind:type.value,version:version.value,integrationId:integration.value});el('children').append(wrap);
     return name;
   }
   function card(data={}){
@@ -200,6 +207,11 @@
   function applyDevelopment(d){
     catalog=d?.catalog??[];selected=new Set(d?.selected??[]);importedManifest=d?.sourceManifest??null;history=d?.history??[];key=d?.key??null;revision=d?.revision??0;exported=d?.exported===true;idEdited=!!d;board='requirements';
     for(const field of fields)el(field).value=d?.form?.[field]??({scope:'individual',kind:'module',version:'0.1.0'})[field]??'';
+    el('scope').disabled=!!importedManifest;
+    const single=!!importedManifest&&importedManifest.developmentScope!=='bundle';
+    el('id').readOnly=single;
+    el('kind').disabled=single;
+    el('integrationId').readOnly=single&&!!importedManifest.integration_id;
     el('children').replaceChildren();d?.children?.forEach(child);el('cards').replaceChildren();d?.cards?.forEach(card);
     if(!el('cards').children.length)card();
     layout();drawBoards();drawCatalog();invalidate();baseline=JSON.stringify(snapshot());
@@ -266,7 +278,7 @@
     try{
       const brief=await g.importBrief(file), m=brief.previousManifest;
       switchSafely(()=>{
-        applyDevelopment({exported:true,form:{...m,scope:brief.children?'bundle':'individual',kind:g.displayKind(m)??'module',integrationId:m.integration_id??'',connections:brief.connections},children:brief.children,cards:brief.cards});
+        applyDevelopment({exported:true,sourceManifest:m,form:{...m,scope:brief.children?'bundle':'individual',kind:g.displayKind(m)??'module',integrationId:m.integration_id??'',connections:brief.connections},children:brief.children,cards:brief.cards});
         importedManifest=m;history=brief.history.slice(-5);el('development-mode').value='existing';el('existing').hidden=false;void loadList();msg('ZIP opened. Save it to add it to your developments.');
       });
     }catch(error){msg(error.message,true);}

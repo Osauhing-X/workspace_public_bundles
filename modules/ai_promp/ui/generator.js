@@ -28,10 +28,16 @@
     const existing=input.mode==='existing', bundle=input.scope==='bundle';
     const children=bundle?input.children??[]:[input];
     if(!children.length||children.length>24)throw Error('A bundle needs 1–24 child packages.');
-    const old=existing?input.previousManifest:null;
+    const old=input.previousManifest;
+    if(old&&bundle!==(old.developmentScope==='bundle'))throw Error('An imported development must keep its scope.');
+    if(bundle&&old&&(!Array.isArray(old.packages)||!old.packages.length||old.packages.some(row=>!row?.original||row.original.id!==row.id||displayKind(row.original)!==row.kind)))
+      throw Error('Missing original package settings. Re-import the original ZIP before exporting.');
     const manifests=children.map((child,index)=>{
       const next=manifest(child,index);
-      const original=bundle?old?.packages?.find(row=>row.id===next.id)?.original:old;
+      const originId=child.originId??next.id;
+      const original=bundle?old?.packages?.find(row=>row.id===originId)?.original:old;
+      if(bundle&&child.originId&&(!original||originId!==next.id))throw Error('An existing package must keep its ID and type.');
+      if(bundle&&child.originId===''&&old?.packages?.some(row=>row.id===next.id))throw Error('This ID belongs to an imported package. Choose a new ID.');
       if(!original)return next;
       if(displayKind(original)!==displayKind(next)||original.id!==next.id)throw Error('An existing package must keep its ID and type.');
       if(original.integration_id&&original.integration_id!==next.integration_id)throw Error('An existing package must keep its integration ID.');
@@ -113,7 +119,7 @@
         const original=JSON.parse(result[row.path]);
         if(original.id!==row.id||displayKind(original)!==row.kind)throw Error('Bundle package identity mismatch.');
         row.original=original;
-        return {...original};
+        return {...original,originId:row.id};
       });
     }
     return {previousManifest,children,history,cards:history.at(-1)?.cards??[],connections:(result['promp_and_api_endpoints.txt']??'').split('API CONTRACT NOTES (verify before use)\n')[1]?.trim()??''};

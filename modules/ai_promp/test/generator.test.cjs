@@ -75,3 +75,22 @@ test('repairs obsolete empty Application runtime but preserves a configured runt
   assert.deepEqual(exportRuntime(configured),configured);
   for(const id of ['a','x'.repeat(64)])assert.throws(()=>files({...fixture,id}),/valid package ID/);
 });
+
+test('imported scope cannot switch and incomplete old bundle rows require the original ZIP',async()=>{
+  const app={...fixture,kind:'application'};
+  const bundle={...fixture,scope:'bundle',children:[app]};
+  const legacy=JSON.parse(files(bundle)['manifest.json']);
+  const individual=JSON.parse(files(app)['manifest.json']);
+  assert.throws(()=>files({...bundle,previousManifest:individual}),/keep its scope/);
+  assert.throws(()=>files({...app,scope:'individual',previousManifest:legacy}),/keep its scope/);
+  assert.throws(()=>files({...bundle,mode:'existing',previousManifest:legacy}),/Re-import the original ZIP/);
+  const data=files({...bundle,children:[{...fixture,kind:'service',integrationId:'ee.example.sync'}]});
+  const path='services/toolaud/manifest.json';
+  const old=JSON.parse(data[path]);
+  delete old.integration_id;
+  data[path]=JSON.stringify(old);
+  const restored=await importBrief(zip(data));
+  restored.children[0].integrationId='ee.example.repaired';
+  const result=files({...bundle,...restored,mode:'existing'});
+  assert.equal(JSON.parse(result[path]).integration_id,'ee.example.repaired');
+});
