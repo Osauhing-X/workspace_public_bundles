@@ -13,7 +13,7 @@ Use the verified Osaühing X public bundle in Workspace. This preview requires C
 
 Connect checks invoice history when opened and every 12 hours while open. Reopening within 12 hours uses the saved result. The balance shows overdue and unpaid amounts or confirms that all invoices are paid. An incomplete or stale result does not confirm payment.
 
-This installation shows outstanding invoices and the five most recent payments across its retained orders. Choose **Save PDF** to store a copy under the installed add-on’s `data/invoices/` directory. Choose **Download PDF** for a browser copy. PDFs are never saved automatically. The local limit is 512 KiB per PDF. Use Iseteenindus for larger files, older invoices or other installations.
+This installation shows outstanding invoices and up to five payments across its retained orders. If any bounded provider paid-history scan is incomplete, stale or unavailable, the add-on labels the list as latest observed payments only; the payment-history coverage is independent of the unpaid balance. Choose **Save PDF** to store a copy under the installed add-on’s `data/invoices/` directory. Choose **Download PDF** for a browser copy. PDFs are never saved automatically. The local limit is 512 KiB per PDF. Use Iseteenindus for larger files, older invoices or other installations.
 
 The verified email account can also manage orders in [Iseteenindus](https://iseteenindus.oux.ee/@/connect). Do not share the package state or copy it to a different installation. Discovery and package installation are separate operations.
 
