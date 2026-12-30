@@ -25,3 +25,35 @@ test('rejects unauthorized users and stale writes, isolates owner data',()=>{
  assert.match(request('write',{key,action:'open'},stored,{source:'local',id:'other'}).result.error,/no longer exists/);
  assert.match(request('write',sample,stored).result.error,/updated elsewhere/);
 });
+
+test('import, save, reopen and reorder keep configuration with the original child',async()=>{
+  await import('../ui/generator.js');
+  const {files,zip,importBrief}=globalThis.AIPrompt;
+  const form={scope:'bundle',name:'Portal bundle'};
+  const children=['site','other'].map(id=>({id,name:id,kind:'application',version:'1.0.0'}));
+  const data=files({...form,children,cards:sample.cards});
+  const path='applications/site/manifest.json';
+  const original={...JSON.parse(data[path]),schema_version:2,description:'Keep me',
+    runtime:{type:'node',port:4812,command:['node','server.js']},permissions:['fixture']};
+  data[path]=JSON.stringify(original);
+  const read=await importBrief(zip(data));
+  const saved=request('write',{...sample,form,sourceManifest:read.previousManifest,children:read.children},{});
+  const d=request('write',{key,action:'open'},saved.state).result.development;
+  d.children.reverse();
+  d.children[1].name='Updated';
+  const exported=files({...d.form,children:d.children,cards:d.cards,previousManifest:d.sourceManifest,mode:'existing'});
+  assert.deepEqual(JSON.parse(exported[path]),{...original,name:'Updated'});
+  assert.equal(JSON.parse(exported['applications/other/manifest.json']).permissions,undefined);
+  assert.ok(!exported['manifest.json'].includes('original'));
+  assert.equal((await importBrief(zip(exported))).children[1].runtime.port,4812);
+  d.children[1].kind='module';
+  assert.throws(()=>files({...form,children:d.children,cards:d.cards,previousManifest:d.sourceManifest,mode:'existing'}),/keep/);
+  data[path]=JSON.stringify({...original,id:'different'});
+  await assert.rejects(importBrief(zip(data)),/identity mismatch/);
+});
+
+test('rejects oversized source metadata instead of dropping declarations',()=>{
+  const result=request('write',{...sample,sourceManifest:{name:'x'.repeat(32000)}},{});
+  assert.match(result.result.error,/save limit/);
+  assert.equal(result.state,undefined);
+});

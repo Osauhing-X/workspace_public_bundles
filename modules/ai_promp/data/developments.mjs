@@ -30,7 +30,8 @@ export function handle({payload,actor}){
   const packageId=/^[a-z0-9][a-z0-9_.-]{0,127}$/i;
   const catalog=(Array.isArray(body.catalog)?body.catalog:[]).slice(0,100).map(p=>({...shape(p,{id:128,name:100,kind:32}),requires:(Array.isArray(p?.requires)?p.requires:[]).filter(s=>typeof s==='string'&&packageId.test(s)).slice(0,50)})).filter(p=>packageId.test(p.id)&&['application','module','service','integration','addon'].includes(p.kind));
   const selected=(Array.isArray(body.selected)?body.selected:[]).slice(0,100).filter(id=>catalog.some(p=>p.id===id));
-  const sourceManifest=body.sourceManifest&&typeof body.sourceManifest==='object'&&!Array.isArray(body.sourceManifest)&&JSON.stringify(body.sourceManifest).length<32000?body.sourceManifest:null;
+  if(body.sourceManifest&&JSON.stringify(body.sourceManifest).length>=32000)return {result:{error:'Imported manifest details exceed the save limit. Keep the ZIP to preserve the original settings.'}};
+  const sourceManifest=body.sourceManifest&&typeof body.sourceManifest==='object'&&!Array.isArray(body.sourceManifest)?body.sourceManifest:null;
   const history=Array.isArray(body.history)&&JSON.stringify(body.history).length<70000?body.history.slice(-5):[];
   const row={key:body.key,revision:(previous?.revision??0)+1,owner:actor.id,updatedAt:new Date().toISOString(),form,cards,children,catalog,selected,sourceManifest,history,exported:previous?.exported===true||body.exported===true};
   const next={developments:[...saved.filter(d=>d!==previous),row]};

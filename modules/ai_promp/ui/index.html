@@ -138,16 +138,28 @@ h1,h2,p{margin:0}.muted,small{color:var(--muted)}
     const existing=input.mode==='existing', bundle=input.scope==='bundle';
     const children=bundle?input.children??[]:[input];
     if(!children.length||children.length>24)throw Error('A bundle needs 1–24 child packages.');
-    const manifests=children.map(manifest);
+    const old=existing?input.previousManifest:null;
+    const manifests=children.map((child,index)=>{
+      const next=manifest(child,index);
+      const original=bundle?old?.packages?.find(row=>row.id===next.id)?.original:old;
+      if(!original)return next;
+      if(displayKind(original)!==displayKind(next)||original.id!==next.id)throw Error('An existing package must keep its ID and type.');
+      if(original.integration_id&&original.integration_id!==next.integration_id)throw Error('An existing package must keep its integration ID.');
+      // The child form edits identity labels and version only. Keep the
+      // remaining declarations attached to this exact package, never its position.
+      const merged={...original,...next,schema_version:original.schema_version??next.schema_version};
+      for(const field of ['environment','actions','cron','runtime']){
+        if(original[field]!==undefined)merged[field]=original[field];
+      }
+      if(next.kind==='application'&&original.runtime?.type==='none')merged.runtime=next.runtime;
+      if(!bundle&&!next.description)delete merged.description;
+      return merged;
+    });
     if(new Set(manifests.map(m=>m.id)).size!==manifests.length)throw Error('Use a different package ID for each package.');
-    const old=input.previousManifest;
-    if(existing&&!bundle&&old&&(displayKind(old)!==displayKind(manifests[0])||old.id!==manifests[0].id))throw Error('An existing package must keep its ID and type.');
-    if(existing&&!bundle&&old?.integration_id&&old.integration_id!==manifests[0].integration_id)throw Error('An existing package must keep its integration ID.');
     const cards=(input.cards??[]).slice(0,100).map((c,i)=>({id:clean(c.id,80)||'item-'+(i+1),status:statuses.includes(c.status)?c.status:'requirements',title:clean(c.title,200),description:clean(c.description,3000)})).filter(c=>c.title);
     if(!cards.length)throw Error('Add at least one requirement.');
     const deps=clean(input.connections,10000)||'No selected connections. Do not invent endpoints.';
-    const manifestDocument=bundle?{developmentScope:'bundle',name:clean(input.name,100),packages:manifests.map(m=>({id:m.id,kind:displayKind(m),path:types[displayKind(m)]+'/'+m.id+'/manifest.json'}))}:({...((existing&&old)||{}),...manifests[0],...(existing&&old?{environment:old.environment??[],actions:old.actions??[],cron:old.cron??[],runtime:old.kind==='application'&&(!old.runtime||old.runtime.type==='none')?manifests[0].runtime:old.runtime??manifests[0].runtime}:{})});
-    if(!bundle&&!manifests[0].description)delete manifestDocument.description;
+    const manifestDocument=bundle?{developmentScope:'bundle',name:clean(input.name,100),packages:manifests.map(m=>({id:m.id,kind:displayKind(m),path:types[displayKind(m)]+'/'+m.id+'/manifest.json'}))}:manifests[0];
     if(bundle&&!manifestDocument.name)throw Error('Enter a bundle name.');
     const history=Array.isArray(input.history)?input.history.slice(-19):[];
     const o=Object.create(null);
@@ -202,7 +214,18 @@ h1,h2,p{margin:0}.muted,small{color:var(--muted)}
     if(req.length!==2)throw Error('Requirements history is missing or invalid.');
     const history=JSON.parse(req[1]);if(!Array.isArray(history))throw Error('Invalid requirements history.');
     const previousManifest=JSON.parse(result['manifest.json']);
-    const children=previousManifest.developmentScope==='bundle'?(previousManifest.packages??[]).slice(0,24).map(x=>JSON.parse(result[x.path])):undefined;
+    let children;
+    if(previousManifest.developmentScope==='bundle'){
+      const rows=previousManifest.packages;
+      if(!Array.isArray(rows)||!rows.length||rows.length>24||new Set(rows.map(row=>row.id)).size!==rows.length)throw Error('Invalid bundle package list.');
+      children=rows.map(row=>{
+        if(!Object.hasOwn(types,row.kind)||row.path!==types[row.kind]+'/'+row.id+'/manifest.json'||!Object.hasOwn(result,row.path))throw Error('Invalid bundle package path.');
+        const original=JSON.parse(result[row.path]);
+        if(original.id!==row.id||displayKind(original)!==row.kind)throw Error('Bundle package identity mismatch.');
+        row.original=original;
+        return {...original};
+      });
+    }
     return {previousManifest,children,history,cards:history.at(-1)?.cards??[],connections:(result['promp_and_api_endpoints.txt']??'').split('API CONTRACT NOTES (verify before use)\n')[1]?.trim()??''};
   }
   root.AIPrompt=Object.freeze({files,zip,importBrief,manifest,types,displayKind});
@@ -352,7 +375,7 @@ h1,h2,p{margin:0}.muted,small{color:var(--muted)}
       const data=snapshot();
       const connected=[...connections()].map(id=>{const p=catalog.find(x=>x.id===id);return p?p.name+' ('+p.kind+': '+id+')'+(selected.has(id)?'':' [required]'):id+' [required, manifest not supplied]';});
       const notes=[connected.length?'Connected packages:\n'+connected.join('\n'):'',data.form.connections].filter(Boolean).join('\n\n');
-      latest=g.files({...data.form,connections:notes,cards:data.cards,children:data.children,previousManifest:importedManifest,history,mode:el('development-mode').value==='existing'&&exported?'existing':'new'});
+      latest=g.files({...data.form,connections:notes,cards:data.cards,children:data.children,previousManifest:importedManifest,history,mode:el('development-mode').value==='existing'&&(exported||importedManifest)?'existing':'new'});
       return true;
     }catch(e){invalidate();msg(e.message,true);if(!el('name').value.trim())el('name').focus();return false;}
   }

@@ -142,7 +142,7 @@
       const data=snapshot();
       const connected=[...connections()].map(id=>{const p=catalog.find(x=>x.id===id);return p?p.name+' ('+p.kind+': '+id+')'+(selected.has(id)?'':' [required]'):id+' [required, manifest not supplied]';});
       const notes=[connected.length?'Connected packages:\n'+connected.join('\n'):'',data.form.connections].filter(Boolean).join('\n\n');
-      latest=g.files({...data.form,connections:notes,cards:data.cards,children:data.children,previousManifest:importedManifest,history,mode:el('development-mode').value==='existing'&&exported?'existing':'new'});
+      latest=g.files({...data.form,connections:notes,cards:data.cards,children:data.children,previousManifest:importedManifest,history,mode:el('development-mode').value==='existing'&&(exported||importedManifest)?'existing':'new'});
       return true;
     }catch(e){invalidate();msg(e.message,true);if(!el('name').value.trim())el('name').focus();return false;}
   }
