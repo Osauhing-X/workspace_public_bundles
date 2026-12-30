@@ -170,7 +170,7 @@ test('direct checkout keeps credentials on the server and only opens hosted Stri
 
 test('renewal combines five latest payments and outstanding invoices across grants without exposing order credentials',async()=>{
  const id='A'.repeat(43),old='O'.repeat(43),secret='S'.repeat(43);
- let state={secret,previousOrders:[old],installation:id,subscription:{}},calls=0,offline=false;
+ let state={secret,previousOrders:[old],installation:id,subscription:{}},calls=0,offline=false,incomplete=false;
  const run=async body=>{
   const out=await manage({payload:{operation:'write',installation_id:id,state,body},fetch:async(url,request)=>{
    calls++;
@@ -184,7 +184,7 @@ test('renewal combines five latest payments and outstanding invoices across gran
    const invoices=Array.from({length:5},(_,i)=>({id:'in_'+(prior?'old':'new')+i,amount:300,paidAt:100-i*2-(prior?1:0)}));
    if(!prior&&offline)invoices.push({id:'in_recent',amount:900,status:'open',pdf:true});
    if(prior)invoices.push({id:'in_due',amount:500,status:'open',pdf:true});
-   return Response.json({test_mode:true,invoices,balanceComplete:true});
+   return Response.json({test_mode:true,invoices,balanceComplete:true,paymentsComplete:!(prior&&incomplete)});
   }});
   state=out.state??state;
   for(const key of [old,secret])assert.ok(!JSON.stringify(out.result).includes(key));
@@ -192,14 +192,14 @@ test('renewal combines five latest payments and outstanding invoices across gran
  };
  const history=await run({action:'invoices'});
  assert.deepEqual(history.invoices.map(row=>row.id),['in_due','in_new0','in_old0','in_new1','in_old1','in_new2']);
- assert.ok(history.more&&history.balanceComplete);
+ assert.ok(history.more&&history.balanceComplete&&history.paymentsComplete);
  assert.equal(history.lastCompleteAt,history.updatedAt);
  await run({action:'invoices'});
  assert.equal(calls,2);
  assert.equal((await run({action:'pdf',invoiceId:'in_due'})).base64,'JVBERi0=');
  offline=true;state.invoiceHistory.checkedAt=0;
  const stale=await run({action:'invoices'});
- assert.ok(stale.partial&&!stale.balanceComplete);
+ assert.ok(stale.partial&&!stale.balanceComplete&&!stale.paymentsComplete);
  assert.equal(stale.lastCompleteAt,history.updatedAt);
  assert.deepEqual(stale.staleIds,['in_due','in_old0','in_old1']);
  assert.deepEqual(stale.invoices.map(row=>row.id),['in_recent',...history.invoices.map(row=>row.id)]);
@@ -210,9 +210,13 @@ test('renewal combines five latest payments and outstanding invoices across gran
  assert.equal(calls,before);
  state.invoiceHistory.checkedAt=0;offline=false;
  const recovered=await run({action:'invoices'});
- assert.ok(!recovered.partial&&recovered.balanceComplete);
+ assert.ok(!recovered.partial&&recovered.balanceComplete&&recovered.paymentsComplete);
  assert.equal(recovered.lastCompleteAt,recovered.updatedAt);
  assert.deepEqual(recovered.invoices,history.invoices);
+ incomplete=true;state.invoiceHistory.checkedAt=0;
+ const limited=await run({action:'invoices'});
+ assert.equal(limited.balanceComplete,true);assert.equal(limited.paymentsComplete,false);
+ assert.equal((await run({action:'invoices'})).paymentsComplete,false);
 });
 
 test('only confirmed expiry replaces the pending order and preserves prior billing access',async()=>{
@@ -304,4 +308,20 @@ test('renewal keeps unpaid snapshots and PDF ownership when older orders are off
  assert.equal(calls.length,4);
  for(const row of invoices)await run({action:'pdf',invoiceId:row.id});
  assert.deepEqual(calls.slice(4),[secret,older]);
+});
+
+test('paid ranking coverage fails closed for legacy, partial or stale history without changing known balance',async()=>{
+ const id='A'.repeat(43),secret='S'.repeat(43);
+ let state={secret,installation:id,subscription:{}},mode='legacy';
+ const run=async()=>{
+  const out=await manage({payload:{operation:'write',installation_id:id,state,body:{action:'invoices'}},fetch:async()=>{
+   if(mode==='offline')return new Response(null,{status:503});
+   return Response.json({test_mode:true,invoices:[],balanceComplete:true,...(mode==='complete'?{paymentsComplete:true}:{})});
+  }});
+  state=out.state??state;
+  return out.result;
+ };
+ let result=await run();assert.equal(result.balanceComplete,true);assert.equal(result.paymentsComplete,false);
+ state.invoiceHistory.checkedAt=0;mode='complete';result=await run();assert.equal(result.paymentsComplete,true);
+ mode='offline';state.invoiceHistory.checkedAt=0;result=await run();assert.equal(result.stale,true);assert.equal(result.paymentsComplete,false);
 });
