@@ -325,3 +325,67 @@ test('paid ranking coverage fails closed for legacy, partial or stale history wi
  state.invoiceHistory.checkedAt=0;mode='complete';result=await run();assert.equal(result.paymentsComplete,true);
  mode='offline';state.invoiceHistory.checkedAt=0;result=await run();assert.equal(result.stale,true);assert.equal(result.paymentsComplete,false);
 });
+
+test('unbound or foreign billing state never discloses data, adopts an order or contacts the provider',async()=>{
+ const id='A'.repeat(43),other='B'.repeat(43);
+ for(const installation of [undefined,null,'',false,other]){
+  const state={secret:'S'.repeat(43),subscription:{serviceId:'sub_X',canCancel:true},
+   order:{email:'same@example.test'},archive:{in_X:'digest'},invoiceHistory:{invoices:[{id:'in_X'}]}};
+  if(installation!==undefined)state.installation=installation;
+  const before=structuredClone(state);
+  let requests=0;
+  for(const operation of ['read','catalogue-list','catalogue-archive','write']){
+   for(const action of operation==='write'?['prepare','checkout','refresh','cancel','invoices','pdf','verify-local','reorder']:['read']){
+    const body={action,confirmed:true,installation_id:id,serviceId:'sub_X',packageId:'example',invoiceId:'in_X'};
+    const output=await manage({payload:{operation,installation_id:id,state,body},fetch:async()=>{requests++;throw Error('Unexpected request')}});
+    assert.deepEqual(output,{result:{mismatch:true}});
+   }
+  }
+  assert.equal(requests,0);
+  assert.deepEqual(state,before);
+ }
+});
+
+test('same billing email keeps checkout, invoice cache and cancellation scoped to one Core',async()=>{
+ const email='same@example.test',owners=new Map(),calls=[];
+ async function setup(label){
+  const id=label.repeat(43),serviceId='sub_'+label,invoiceId='in_'+label;
+  let state={};
+  const fetch=async(url,request)=>{
+   const body=JSON.parse(request.body);
+   assert.equal(body.installationId,id);
+   assert.equal(owners.get(request.headers.authorization),id);
+   calls.push([label,body.operation]);
+   const respond=value=>Response.json({test_mode:true,...value});
+   if(body.operation==='checkout'){
+    assert.equal(body.email,email);
+    return respond({status:'complete'});
+   }
+   if(body.operation==='invoices')return respond({invoices:[{id:invoiceId,status:'paid',paidAt:123,amount:300}],paymentsComplete:true,balanceComplete:true});
+   if(body.operation==='cancel')assert.equal(body.expectedServiceId,serviceId);
+   return respond({active:true,canCancel:body.operation==='status',serviceId,cancellation:body.operation==='cancel'?'requested':null});
+  };
+  const write=async(action,fields={})=>{
+   const output=await manage({payload:{operation:'write',state,installation_id:id,body:{action,...fields}},fetch});
+   state=output.state??state;
+   assert.ok(!JSON.stringify(output.result).includes(state.secret));
+   return output.result;
+  };
+  await write('prepare');
+  const bearer='Bearer '+state.secret;
+  assert.equal(owners.has(bearer),false);
+  owners.set(bearer,id);
+  await write('checkout',{email,mode:'recurring',confirmed:true,installationId:'ignored'});
+  await write('refresh');
+  return write;
+ }
+ const a=await setup('A'),b=await setup('B');
+ for(const [request,id] of [[a,'in_A'],[b,'in_B'],[a,'in_A'],[b,'in_B']]){
+  assert.deepEqual((await request('invoices')).invoices.map(row=>row.id),[id]);
+ }
+ assert.deepEqual(calls.filter(([,op])=>op==='invoices'),[['A','invoices'],['B','invoices']]);
+ await assert.rejects(a('cancel',{serviceId:'sub_B',confirmed:true}));
+ await a('cancel',{serviceId:'sub_A',confirmed:true});
+ await assert.rejects(a('cancel',{serviceId:'sub_A',confirmed:true}));
+ assert.deepEqual(calls.filter(([,op])=>op==='cancel'),[['A','cancel']]);
+});

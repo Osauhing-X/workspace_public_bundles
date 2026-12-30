@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.29
+
+- Require the current Core installation ID before displaying saved billing data or using an existing order. Unbound records stay untouched.
+
 ## 1.1.28
 
 - Align invoice totals and label paid, unpaid, overdue and unverified balances. Enlarge PDF controls on small screens.

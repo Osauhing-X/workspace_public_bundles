@@ -9,7 +9,9 @@ function invoiceRow(row){
 export async function manage({payload,fetch}){
  const {operation,body,state,installation_id:id}=payload;
  if(!valid(id))return {result:{unavailable:true}};
- if(state.installation&&state.installation!==id)return {result:{mismatch:true}};
+ // Only Core's empty initial state may start without an installation binding.
+ // Never adopt existing orders, cached invoices or credentials on first read.
+ if(Object.keys(state).length && state.installation!==id)return {result:{mismatch:true}};
  const secret=state.secret;
  const previous=state.installation===id?state.previousOrders??[]:[];
  const archive=state.installation===id?state.archive??{}:{};
