@@ -87,7 +87,7 @@ export async function manage({payload,fetch}){
   const now=Date.now(),cache=state.invoiceHistory;
   const history=value=>{
    const serverNow=Date.now();
-   return {...value,serverNow,retryAfterMs:Math.max(0,value.checkedAt+invoiceInterval-serverNow)};
+   return {...value,paymentsComplete:value.paymentsComplete===true&&!value.stale&&!value.partial,serverNow,retryAfterMs:Math.max(0,value.checkedAt+invoiceInterval-serverNow)};
   };
   if(cache&&!cache.needsRefresh&&now>=cache.checkedAt&&now-cache.checkedAt<invoiceInterval)return {result:history(cache)};
   let next;
@@ -104,7 +104,7 @@ export async function manage({payload,fetch}){
     const data=await response.json();
     if(data.test_mode!==true||!Array.isArray(data.invoices)||data.invoices.length>1005)throw Error('Invalid history');
     const invoices=data.invoices.map(invoiceRow);
-    return {invoices,complete:data.balanceComplete===true,more:data.more===true};
+    return {invoices,complete:data.balanceComplete===true,paymentsComplete:data.paymentsComplete===true,more:data.more===true};
    }
    const orders=[secret,...previous],results=[];
    for(let i=0;i<orders.length;i+=3){
@@ -125,9 +125,9 @@ export async function manage({payload,fetch}){
    });
    const paid=rows.filter(row=>row.status==='paid').sort((a,b)=>b.paidAt-a.paidAt);
    const invoices=[...rows.filter(row=>row.status!=='paid'),...paid.slice(0,5)];
-   next={invoices,balanceComplete:!partial&&results.every(r=>r.value.complete),more:paid.length>5||results.some(r=>r.value?.more)||Boolean(partial&&cache?.more),...(partial?{partial:true,staleIds:invoices.filter(row=>staleIds.has(row.id)).map(row=>row.id)}:{}),checkedAt:now,updatedAt:now};
+   next={invoices,balanceComplete:!partial&&results.every(r=>r.value.complete),paymentsComplete:!partial&&results.every(r=>r.value.paymentsComplete),more:paid.length>5||results.some(r=>r.value?.more)||Boolean(partial&&cache?.more),...(partial?{partial:true,staleIds:invoices.filter(row=>staleIds.has(row.id)).map(row=>row.id)}:{}),checkedAt:now,updatedAt:now};
   }catch{
-   next={invoices:cache?.invoices??[],more:cache?.more??false,checkedAt:now,updatedAt:cache?.updatedAt??null,stale:true};
+   next={invoices:cache?.invoices??[],more:cache?.more??false,paymentsComplete:false,checkedAt:now,updatedAt:cache?.updatedAt??null,stale:true};
   }
   next.lastCompleteAt=next.balanceComplete?now:
    cache?.lastCompleteAt??(cache?.balanceComplete&&!cache.stale?cache.updatedAt:null);
@@ -153,10 +153,12 @@ export async function manage({payload,fetch}){
   let bill=history?.invoices?.find(row=>row.id===result.id);
   if(result.invoice!==undefined){
    if(!bill||result.invoice?.id!==result.id||!result.invoice.status)throw Error('Invalid invoice snapshot');
+   const previousBill=bill;
    bill=invoiceRow(result.invoice);
+   const paymentRankChanged=previousBill.status!==bill.status||previousBill.paidAt!==bill.paidAt;
    const rows=history.invoices.map(row=>row.id===bill.id?bill:row);
    const paid=rows.filter(row=>row.status==='paid').sort((a,b)=>b.paidAt-a.paidAt);
-   history={...history,...(history.partial?{staleIds:history.staleIds.filter(id=>id!==bill.id)}:{}),more:history.more||paid.length>5,invoices:[
+   history={...history,...(paymentRankChanged?{paymentsComplete:false}:{}),...(history.partial?{staleIds:history.staleIds.filter(id=>id!==bill.id)}:{}),more:history.more||paid.length>5,invoices:[
     ...rows.filter(row=>row.status!=='paid'&&row.amount>0),...paid.slice(0,5)
    ]};
   }
@@ -176,7 +178,7 @@ export async function manage({payload,fetch}){
   invoiceOwners=Object.fromEntries(Object.entries(invoiceOwners)
    .filter(([,index])=>Number.isSafeInteger(index)&&index>=0&&index<=previous.length)
    .map(([key,index])=>[key,index+1]));
-  if(invoiceHistory)invoiceHistory={...invoiceHistory,needsRefresh:true,stale:true,balanceComplete:false};
+  if(invoiceHistory)invoiceHistory={...invoiceHistory,needsRefresh:true,stale:true,balanceComplete:false,paymentsComplete:false};
  }
  return next({installation:id,archive,previousOrders:checking?[secret,...previous]:previous,invoiceOwners,...(invoiceHistory?{invoiceHistory}:{}),secret:checking?state.pendingSecret:secret,
   ...(reorder?{pendingSecret:randomBytes(32).toString('base64url')}:{}),
