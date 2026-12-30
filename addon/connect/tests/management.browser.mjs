@@ -37,7 +37,43 @@ try{
  await page.reload();
  await f.locator('#start').waitFor();
  assert.equal(await previews.isChecked(),false);
+ // Exercise the real Discovery page before subscribing. Independent sources stay
+ // visible independently of the Connect catalogue and browser preference.
+ const {addCoreStorage,removeCoreStorage}=await import(new URL('src/lib/server/core_settings.js',core));
+ const local=resolve(process.env.CORE_DATA_PATH,'preview-source');
+ const moduleDir=resolve(local,'modules','local-example');
+ fs.mkdirSync(moduleDir,{recursive:true});
+ fs.writeFileSync(resolve(moduleDir,'manifest.json'),JSON.stringify({schema_version:1,kind:'module',id:'local-example',version:'1.0.0',name:'Local example',description:'Independent module',environment:[]}));
+ addCoreStorage({id:'local-preview',type:'internal',name:'Independent source',path:local});
+ const catalogue='**/api/connect-library/catalogue';
+ const mixed=route=>route.fulfill({json:[
+  {id:'public-example',kind:'module',version:'1.0.0',name:'Public example',tier:'public',description:'Public preview'},
+  {id:'locked-example',kind:'module',version:'1.0.0',name:'Locked example',tier:'premium',description:'Premium preview'}
+ ]});
+ await page.route(catalogue,mixed);
+ async function discover(show){
+  await page.goto(fixture.origin+'/library/package');
+  await page.getByRole('heading',{name:'Public example',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Local example',exact:true}).waitFor();
+  const locked=page.locator('article').filter({has:page.getByRole('heading',{name:'Locked example',exact:true})});
+  assert.equal(await locked.count(),show?1:0);
+  if(show){
+   await locked.locator('.card-summary').press('Enter');
+   await locked.locator('.card-req summary').press('Enter');
+   const requirement=locked.getByRole('button',{name:'View Connect Premium, missing'});
+   await requirement.waitFor();
+   assert.equal(await locked.locator('button:enabled').filter({hasText:/^Install$/}).count(),0);
+   await requirement.press('Enter');
+   await page.waitForURL(/\/library\/addons\/connect-test/);
+  }else await page.goto(fixture.origin+'/addons/connect-test?tab=addon');
+  await f.locator('#start').waitFor();
+  assert.equal(await previews.isChecked(),show);
+ }
+ await discover(false);
  await previews.check();
+ await discover(true);
+ await page.unroute(catalogue,mixed);
+ removeCoreStorage('local-preview');
  assert.equal(await page.evaluate(()=>localStorage.getItem('workspace:preview:connect-test:premium')),'visible');
  for(const width of [320,1280]){
   await page.setViewportSize({width,height:840});
