@@ -3,9 +3,9 @@
   "id": "extaas-connect-account",
   "integration_id": "io.extaas.connect",
   "kind": "addon",
-  "version": "1.0.4",
+  "version": "1.1.28",
   "name": "Connect",
-  "description": "Link this Workspace installation to your Extaas account and manage services in Iseteenindus.",
+  "description": "Manage Connect Premium, review current usage and access invoices for this Workspace.",
   "logo": "ui/icon.png",
   "workspace_ui": "extaas-connect-account-v1",
   "catalogue_preview": {
@@ -20,5 +20,16 @@
   "cron": [],
   "runtime": {
     "type": "none"
+  },
+  "ui": {
+    "document": "ui/index.html",
+    "content_width": 1040,
+    "installation_reference": true,
+    "catalogue_delivery": true,
+    "file_access": true,
+    "data": {
+      "entry": "api/manage.mjs",
+      "export": "manage"
+    }
   }
 }

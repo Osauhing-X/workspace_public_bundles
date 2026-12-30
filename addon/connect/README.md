@@ -1,31 +1,24 @@
-# Extaas Connect
+# Connect Premium
 
-Public Workspace add-on for linking an installation to an Extaas account.
+Use the verified Osaühing X public bundle in Workspace. This preview requires Core support for installation references and external link confirmation, plus the Iseteenindus guest management API. The payment environment is sandbox only.
 
-## Install
+## Subscribe and manage
 
-1. In **Library → Source → GitHub**, add the public repository `https://github.com/Osauhing-X/workspace_public_bundles`, branch **starter** (the retired `connect` branch is not available).
-2. Open **Discovery**, install Connect from that verified Osaühing X source, and enable the installed add-on. The standard preinstallation also installs it disabled; no second installation is necessary.
-3. Open its account connection panel, choose **Connect account**, then sign in to [OUX Iseteenindus](https://iseteenindus.oux.ee/et/connect) using the supplied confirmation link. Compare and approve the displayed code. Return to Core and check the connection.
+1. Enable Connect, enter the billing email and select monthly billing or prepaid days. Review the price and confirm the terms.
+2. Select **Review payment**, then **Continue to Stripe**. Confirm the checkout.stripe.com destination in Core. Check the installation reference before paying. No Iseteenindus sign-in or separate Workspace linking is needed.
+3. Return to the original Connect tab. The payment tab uses a temporary Iseteenindus return page to close itself where supported. Connect checks for confirmation for up to 30 minutes. Use **Refresh** if you return later.
+4. To end recurring billing, choose **Stop renewal** and confirm. Check the status again if cancellation is pending. Paid access remains available until the end of the paid period.
 
-If Core reports account linking disabled, first check that the verified installed add-on is enabled. The installation administrator controls the native Connect service configuration. The issuer must be available; never paste GitHub credentials into Connect.
+## Invoices and payments
 
-## Catalogue and package access
+Connect checks invoice history when opened and every 12 hours while open. Reopening within 12 hours uses the saved result. The balance shows overdue and unpaid amounts or confirms that all invoices are paid. An incomplete or stale result does not confirm payment.
 
-The [Workspace package catalogue](https://workspace.oux.ee/connect/library/) provides published previews. These are not a repository connection or an entitlement. Public package sources can be connected in **Library → Source → GitHub** and installed through Discovery. For example, the public `workspace_public_bundles` repository has a `development` branch containing the GitHub add-on. Private sources require their own authorized access; the account-link operation does not grant access to repositories or paid packages.
+This installation shows outstanding invoices and up to five payments across its retained orders. If any bounded provider paid-history scan is incomplete, stale or unavailable, the add-on labels the list as latest observed payments only; the payment-history coverage is independent of the unpaid balance. Choose **Save PDF** to store a copy under the installed add-on’s `data/invoices/` directory. Choose **Download PDF** for a browser copy. PDFs are never saved automatically. The local limit is 512 KiB per PDF. Use Iseteenindus for larger files, older invoices or other installations.
 
-This package uses the native Workspace UI contract `extaas-connect-account-v1`. It requires Core support for that contract. The Core host compiles the account panel; it does not execute arbitrary Svelte files from packages. The UI source is included in ui/account_link.svelte. Older Core builds can list the manifest but do not provide this package's account panel.
+The verified email account can also manage orders in [Iseteenindus](https://iseteenindus.oux.ee/@/connect). Do not share the package state or copy it to a different installation. Discovery and package installation are separate operations.
 
-## Scope
+## Test package delivery
 
-- Displays connection status and the linked account.
-- Starts account linking and checks the confirmation.
-- Links to Iseteenindus for service management.
-- Ships no issuer keys, administrator passwords or installation secrets.
-- Declares no module API actions, automatic payment actions or public webhooks.
+Use only an isolated test Core with a trusted test issuer. The host must support catalogue delivery and explicitly pin CORE_CATALOGUE_TEST_ENDPOINT to https://iseteenindus.oux.ee/@_account/connect/order. Leave it unset outside testing. The issuer must have test billing and a pinned archive release configured. Only test-mode responses are accepted.
 
-The Core host retains encrypted connection state and authenticates all account requests. Removing or disabling this package does not revoke a connection at the account service. Manage linked installations in Iseteenindus. Paid access is checked separately; installing this integration does not purchase or grant a service.
-
-The legacy catalogue transport is not a Source entry. Existing installed packages and Core-owned connection state are retained during migration.
-
-See [API](api/README.md), [documentation](docs/README.md) and [changelog](CHANGELOG.md).
+After approving a paid test order, open Packages, expand the matching Premium card and choose Install. Review the release ID and version before confirming. A fresh authorization and archive validation precede installation. Review the disabled package and its permissions before enabling it. Hiding previews in Package settings does not revoke a subscription or uninstall packages.
