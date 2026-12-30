@@ -12,7 +12,7 @@ h2{font-size:18px;letter-spacing:-.025em}
 p{color:var(--muted);max-width:60ch;margin-top:8px}
 small,.eyebrow,code{font:12px/1.6 ui-monospace,monospace}
 .eyebrow{letter-spacing:.11em;text-transform:uppercase;color:var(--muted);margin-bottom:10px}
-.grid{display:grid;align-items:start;grid-template-columns:1.55fr 1fr;gap:16px;margin-block:24px 16px}
+.grid{display:grid;align-items:stretch;grid-template-columns:1.55fr 1fr;gap:16px;margin-block:24px 16px}
 section{padding:clamp(18px,3vw,30px);border:1px solid var(--line);border-radius:10px;background:var(--paper);min-width:0}
 button{color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:6px;min-height:40px;padding:8px 14px;font:600 14px system-ui;cursor:pointer}
 button:hover{border-color:var(--ink)}
@@ -29,12 +29,16 @@ code{font-size:16px;letter-spacing:.11em;display:inline-block;margin-top:14px}
 [hidden]{display:none!important}
 @media(max-width:670px){.grid{grid-template-columns:1fr;gap:12px;margin:16px 0 12px}.actions button{flex:1}main{padding:16px 12px}}
 
-.bill{display:grid;grid-template-columns:1fr auto auto;gap:14px;align-items:center;padding-top:14px;margin-top:14px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.bill{display:grid;grid-template-columns:minmax(0,1fr) auto 148px;gap:14px;align-items:center;padding-top:14px;margin-top:14px;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .bill .earlier{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 12px;border-left:2px solid var(--line);color:var(--muted)}
 .bill .earlier button{background:transparent;color:inherit;border:1px solid var(--line)}
-.bill small{display:block;color:var(--muted)}
+.bill strong{font-variant-numeric:tabular-nums;white-space:nowrap}
+.bill small{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:4px;color:var(--muted);font:13px/1.45 system-ui,sans-serif}
+.bill .payment-status{font-size:12px;font-weight:650;padding:2px 7px;border-radius:4px;background:var(--tint);color:var(--gold)}
+.bill[data-state=unknown] .payment-status{background:var(--line);color:var(--ink)}
+.bill>div:first-child{font-weight:600}
 .bill button{min-height:34px;padding:6px 10px}
-@media(max-width:500px){.bill{grid-template-columns:1fr auto}.bill button{grid-column:1/-1}.bill.archived{grid-template-columns:1fr;gap:6px}.bill.archived>button{margin-top:6px}.bill .earlier button{width:100%}}
+@media(max-width:500px){.bill{grid-template-columns:minmax(0,1fr) auto}.bill button{grid-column:1/-1;min-height:40px}.bill.archived{grid-template-columns:1fr;gap:6px}.bill.archived>button{margin-top:6px}.bill .earlier button{width:100%}}
 .overview{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;color:var(--muted)}
 .overview:has(#balance[hidden]){display:none}
 .overview{margin-top:16px}
@@ -43,9 +47,9 @@ code{font-size:16px;letter-spacing:.11em;display:inline-block;margin-top:14px}
 #balance{display:inline-flex;align-items:center;gap:8px;padding:6px 10px;border-radius:6px;font-size:14px;font-weight:650;background:var(--tint);color:var(--gold)}
 #balance[hidden]{display:none}
 #balance:before{flex:none;content:'';background:currentColor;border-radius:50%;width:7px;height:7px}
-#balance[data-state=clear]{color:light-dark(#11663f,#83e4b7);background:light-dark(#e6f7ed,#123529)}
-#balance[data-state=overdue],.bill[data-state=overdue] strong{color:light-dark(#9e211c,#ffaaa5);background:light-dark(#ffefee,#431e1d)}
-.bill[data-state=due] strong{color:var(--gold)}
+#balance[data-state=clear],.bill[data-state=paid] .payment-status{color:light-dark(#11663f,#83e4b7);background:light-dark(#e6f7ed,#123529)}
+#balance[data-state=overdue],.bill[data-state=overdue] .payment-status{color:light-dark(#9e211c,#ffaaa5);background:light-dark(#ffefee,#431e1d)}
+
 #order{display:grid;gap:14px;margin-top:18px}
 #order[hidden],#duration[hidden]{display:none}
 #order label{display:grid;gap:6px;font-size:14px;font-weight:600;min-width:0}
@@ -289,8 +293,13 @@ async function sync(){
    row.className='bill';label.textContent=bill.number;const paid=bill.status==='paid';
    refreshRows.push(overdue=>{
     row.dataset.state=stale||unverified.has(bill.id)?'unknown':paid?'paid':overdue(bill)?'overdue':'due';
-    time.textContent=paid?'Paid · '+date(bill.paidAt):(overdue(bill)?'Overdue':'Unpaid')+(bill.dueAt?' · Due '+date(bill.dueAt):'');
-    if(stale||unverified.has(bill.id))time.textContent='Last known status · '+(paid?'Paid':'Unpaid');
+    const badge=document.createElement('span');
+    badge.className='payment-status';
+    const unknown=row.dataset.state==='unknown';
+    badge.textContent=unknown?'Last known status · '+(paid?'Paid':'Unpaid'):paid?'Paid':overdue(bill)?'Overdue':'Unpaid';
+    time.replaceChildren(badge);
+    if(!unknown&&paid)time.append(date(bill.paidAt));
+    else if(!unknown&&bill.dueAt)time.append('Due '+date(bill.dueAt));
    });
    label.append(time);
    amount.textContent=price(bill.amount);

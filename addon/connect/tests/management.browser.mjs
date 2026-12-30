@@ -203,6 +203,11 @@ try{
    const {right,bottom}=el.getBoundingClientRect();
    return right<=innerWidth && bottom<360 && bottom<=document.querySelector('.grid').getBoundingClientRect().top && el.scrollWidth<=el.clientWidth+1;
   }));
+  for(const [state,label] of [['overdue','Overdue'],['due','Unpaid'],['paid','Paid']]){
+   assert.equal(await f.locator('.bill[data-state='+state+'] .payment-status').first().innerText(),label);
+  }
+  const amounts=await f.locator('.bill strong').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().right));
+  assert.ok(Math.max(...amounts)-Math.min(...amounts)<1);
   if(process.env.UI_CAPTURE)await f.locator('main').screenshot({path:process.env.UI_CAPTURE+'/connect-overdue-'+width+'.png'});
  }
  // The browser has advanced twelve hours. Invoice deadlines use the Core clock.

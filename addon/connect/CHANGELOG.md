@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.28
+
+- Align invoice totals and label paid, unpaid, overdue and unverified balances. Enlarge PDF controls on small screens.
+
 ## 1.1.27
 
 - Use the Core clock for invoice deadlines even when the browser clock is wrong. Update overdue balances without an extra invoice request.
