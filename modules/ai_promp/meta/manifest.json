@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "ai-promp",
   "kind": "module",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "stage": "development",
   "name": "AI Prompt",
   "description": "Prepare a local development brief and ZIP for a Workspace package.",

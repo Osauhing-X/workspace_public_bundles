@@ -32,7 +32,7 @@ test('import, save, reopen and reorder keep configuration with the original chil
   const form={scope:'bundle',name:'Portal bundle'};
   const children=['site','other'].map(id=>({id,name:id,kind:'application',version:'1.0.0'}));
   const data=files({...form,children,cards:sample.cards});
-  const path='applications/site/manifest.json';
+  const path='applications/site/meta/manifest.json';
   const original={...JSON.parse(data[path]),schema_version:2,description:'Keep me',
     runtime:{type:'node',port:4812,command:['node','server.js']},permissions:['fixture']};
   data[path]=JSON.stringify(original);
@@ -43,7 +43,7 @@ test('import, save, reopen and reorder keep configuration with the original chil
   d.children[1].name='Updated';
   const exported=files({...d.form,children:d.children,cards:d.cards,previousManifest:d.sourceManifest,mode:'existing'});
   assert.deepEqual(JSON.parse(exported[path]),{...original,name:'Updated'});
-  assert.equal(JSON.parse(exported['applications/other/manifest.json']).permissions,undefined);
+  assert.equal(JSON.parse(exported['applications/other/meta/manifest.json']).permissions,undefined);
   assert.ok(!exported['manifest.json'].includes('original'));
   assert.equal((await importBrief(zip(exported))).children[1].runtime.port,4812);
   d.children[1].kind='module';
@@ -64,7 +64,7 @@ test('imported identity follows its row through save and reload, never a renamed
   const form={scope:'bundle',name:'Bundle'};
   const base={name:'Site',id:'site',kind:'application',version:'1.0.0'};
   const data=files({...form,cards:sample.cards,children:[base,{...base,id:'sync',kind:'service',integrationId:'ee.test.sync'}]});
-  const path='applications/site/manifest.json';
+  const path='applications/site/meta/manifest.json';
   const original={...JSON.parse(data[path]),runtime:{type:'node',port:4812},environment:[{key:'EXAMPLE'}],permissions:['test']};
   data[path]=JSON.stringify(original);
   const imported=await importBrief(zip(data));
@@ -86,8 +86,8 @@ test('imported identity follows its row through save and reload, never a renamed
   const second=save([sync,replacement],first.state,1);
   const exported=generate(open(second.state));
   assert.equal(exported[path],undefined);
-  assert.equal(JSON.parse(exported['applications/replacement/manifest.json']).runtime.type,'static');
-  assert.equal(JSON.parse(exported['services/sync/manifest.json']).integration_id,'ee.test.sync');
+  assert.equal(JSON.parse(exported['applications/replacement/meta/manifest.json']).runtime.type,'static');
+  assert.equal(JSON.parse(exported['services/sync/meta/manifest.json']).integration_id,'ee.test.sync');
   assert.throws(()=>generate([{...replacement,id:'site'}]),/imported package/);
   assert.equal(exported['manifest.json'].includes('originId'),false);
 });

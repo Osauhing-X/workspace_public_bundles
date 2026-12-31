@@ -25,3 +25,7 @@ Service uses a stable Integration ID and exports as `kind: "integration"` with `
 ## Editing imported briefs
 
 Imported briefs keep their original scope. Child IDs, package types and existing integration IDs stay fixed across edits, saves and reloads. Edit the name or version in place to keep the original declarations. To replace a child, remove it and add a new package with a different ID. The replacement starts with fresh settings. If an older saved brief lacks the original child manifests, re-import the original ZIP before exporting. Missing declarations cannot be recovered from the package list alone.
+
+
+Metadata layout: the package descriptor is `meta/manifest.json`; UI, code, build commands and runtime paths remain relative to the original package root. Requires compatible Core metadata locator before release.
+New individual development ZIPs emit `meta/manifest.json`; bundle development descriptors remain root `manifest.json` (not installable Type manifests), with canonical child `meta/manifest.json` paths. Legacy development ZIP import remains supported. Conflicting manifest copies are rejected.

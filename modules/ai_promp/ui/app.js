@@ -4,7 +4,7 @@
   const fields=['scope','name','kind','id','version','description','integrationId','connections'];
   let latest=null, idEdited=false, board='requirements', key=null, revision=0, exported=false, listSequence=0, requestId=0, busy=false;
   let baseline='', nextSwitch=null, catalog=[], selected=new Set(), importedManifest=null, history=[]; const pending=new Map();
-  const fileInfo={'promp_and_api_endpoints.txt':'AI instructions & API contracts','development_requirements.txt':'Requirements & revision history','source_types_code_structure.txt':'Source structure specification','manifest.json':'Package configuration','bundle_folder_structure.txt':'Bundle directory structure'};
+  const fileInfo={'promp_and_api_endpoints.txt':'AI instructions & API contracts','development_requirements.txt':'Requirements & revision history','source_types_code_structure.txt':'Source structure specification','manifest.json':'Development bundle descriptor','meta/manifest.json':'Package configuration','bundle_folder_structure.txt':'Bundle directory structure'};
   const statuses={requirements:'Requirements',progress:'In progress',done:'Done'};
   const slug=s=>s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,63).replace(/-$/,'');
   function newKey(){
@@ -22,6 +22,7 @@
   function layout(){
     const bundle=el('scope').value==='bundle';el('bundle').hidden=el('bundle-help').hidden=!bundle;
     document.querySelectorAll('[data-single]').forEach(x=>x.hidden=bundle);
+    document.querySelectorAll('[data-brief-layout]').forEach(x=>x.hidden=x.dataset.briefLayout!==(bundle?'bundle':'individual'));
     el('integration-field').hidden=bundle||!['integration','service'].includes(el('kind').value);
     if(bundle&&!el('children').children.length)child();
   }
@@ -243,7 +244,8 @@
   let activeFile='';
   for(const [file,description] of Object.entries(fileInfo)){
     const b=document.createElement('button');b.type='button';
-    const symbol=document.createElement('span');symbol.className='file-symbol';symbol.textContent=file==='manifest.json'?'{}':'≡';
+    if(file==='manifest.json'||file==='meta/manifest.json'){b.dataset.briefLayout=file==='manifest.json'?'bundle':'individual';b.hidden=b.dataset.briefLayout!==el('scope').value;}
+    const symbol=document.createElement('span');symbol.className='file-symbol';symbol.textContent=file.endsWith('manifest.json')?'{}':'≡';
     const name=document.createElement('span');const hint=document.createElement('small'); hint.textContent=description;name.append(file,hint);
     const arrow=document.createElement('span');arrow.textContent='›';arrow.setAttribute('aria-hidden','true');
     b.append(symbol,name,arrow);

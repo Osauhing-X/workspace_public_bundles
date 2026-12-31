@@ -92,7 +92,7 @@ h1,h2,p{margin:0}.muted,small{color:var(--muted)}
 <div class="row"><input id="catalog-search" aria-label="Search packages" placeholder="Search packages…" style="flex:1;min-width:120px"><select id="catalog-kind" aria-label="Filter by package type"><option value="">All types</option></select></div>
 <div id="catalog"></div>
 <div><button id="add-manifests" type="button">Add package manifests</button><input id="manifest-input" type="file" accept=".json,application/json" multiple hidden></div>
-<small>Use real manifest.json files. Only package names, types and dependency IDs are retained.</small>
+<small>Use real meta/manifest.json files or legacy manifest.json files. Only package names, types and dependency IDs are retained.</small>
 <label class="field">Connections and API notes<textarea id="connections" maxlength="10000" rows="4" placeholder="Paste documented API paths or response shapes, without credentials."></textarea></label>
 </div></section>
 <section class="dev-panel"><div class="dev-head"><span class="num">03</span><div><h2>Development requirements</h2><small>Describe the desired functionality and changes.</small></div></div>
