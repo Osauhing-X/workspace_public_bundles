@@ -1,3 +1,3 @@
 # Connect
 
-See [subscription and payment management](../README.md).
+See [subscription and payment management](../meta/README.md).

@@ -1,8 +1,16 @@
-import {mkdtempSync,cpSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
+import {mkdtempSync,cpSync,writeFileSync,readFileSync,rmSync,existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL,fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
+
+// The preinstall fixture can target a migrated or an earlier starter checkout.
+function readFixtureManifest(packageRoot){
+  const paths=[join(packageRoot,'meta','manifest.json'),join(packageRoot,'manifest.json')];
+  const descriptors=paths.filter(path=>existsSync(path));
+  assert.equal(descriptors.length,1,`Expected exactly one fixture manifest at ${packageRoot}`);
+  return JSON.parse(readFileSync(descriptors[0],'utf8'));
+}
 
 const checkout=process.env.CORE_CHECKOUT;
 if(!checkout)throw Error('Set CORE_CHECKOUT to the Workspace Core checkout');
@@ -43,7 +51,7 @@ try{
   assert.equal(entry.source.branch,source.branch);
   assert.equal(entry.source.repository_id,source.id);
   assert.equal(entry.enabled,false);
-  const manifest=JSON.parse(readFileSync(join(bundle,path,'manifest.json')));
+  const manifest=readFixtureManifest(join(bundle,path));
   assert.equal(entry.manifest.id,manifest.id);
   assert.equal(entry.manifest.version,manifest.version);
   console.log(path,manifest.version);
