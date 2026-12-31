@@ -19,7 +19,7 @@ try {
   const id = 'kanban-test';
   const installed_path = resolve(process.env.CORE_DATA_PATH,'type_packages',id,'code');
   cpSync(new URL('../modules/kanban/',import.meta.url),installed_path,{recursive:true});
-  const manifest = JSON.parse(readFileSync(resolve(installed_path,'manifest.json')));
+  const manifest = JSON.parse(readFileSync(resolve(installed_path,'meta/manifest.json')));
   const registry = readExtensionRegistry();
   const item = {
     instance_id:id, manifest, installed_path, enabled:true, runtime_status:'ready',

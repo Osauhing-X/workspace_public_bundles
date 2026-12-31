@@ -52,3 +52,9 @@ To rebuild both self-contained editor documents, use Core's build helper with
 `node /path/to/core/scripts/build-package-ui.mjs /path/to/modules/kanban --shared-member-document`.
 The two documents share the editor UI; the member document always runs through
 its dedicated member handler, Core account and scoped state adapter.
+
+## Local tests and package variant
+
+From this package directory run `npm test` (Node.js; no provider credentials or running Core required). The local tests cover task movement, sparse ordering, labels, combined search and member handler fixtures; they do not prove browser CRUD or live deployment.
+
+This public team-bundle Kanban has its own release line and does not declare Calendar synchronization. The premium infrastructure-bundle Kanban has a separate optional Calendar integration. They use the same manifest ID (`kanban`), so review the installed source and retain the existing instance and data; do not treat a higher version number in another bundle as an automatic replacement.

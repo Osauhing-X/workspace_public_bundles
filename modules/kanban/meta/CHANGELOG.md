@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.8 — 2026-12-31 (metadata migration draft)
+
+- Move the single descriptor and existing package documentation to `meta/`.
+- Keep runtime, entry paths, package identity and legacy icon unchanged.
+- Includes reviewed drafts #10 and #11; coordinate merge or use this combined successor.
+
 ## 0.2.3 — candidate
 
 - Populate native drag transfer data and show the destination column while dragging.
