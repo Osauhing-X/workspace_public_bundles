@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.30
+
+- Display the new Connect Premium rates: €5 per completed 24-hour day billed monthly, or €10 per prepaid day. Historical invoice and usage amounts still come from the server.
+
 ## 1.1.29
 
 - Require the current Core installation ID before displaying saved billing data or using an existing order. Unbound records stay untouched.

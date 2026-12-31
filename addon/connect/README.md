@@ -10,6 +10,8 @@ This version uses ordinary Core package state. Treat that storage and its backup
 
 ## Subscribe and manage
 
+New-order price reference: **Monthly €5 per completed 24-hour day**, invoiced monthly, or **Prepaid €10 per day**, paid once for the selected period. The displayed estimate is not a payment confirmation; existing invoice and usage amounts are returned by the trusted server. Roll out the pricing UI only with the matching verified server and sandbox Stripe catalogue. This release keeps sandbox-only checkout and does not configure or activate live billing.
+
 1. Enable Connect, enter the billing email and select monthly billing or prepaid days. Review the price and confirm the terms.
 2. Select **Review payment**, then **Continue to Stripe**. Confirm the checkout.stripe.com destination in Core. Check the installation reference before paying. No Iseteenindus sign-in or separate Workspace linking is needed.
 3. Return to the original Connect tab. The payment tab uses a temporary Iseteenindus return page to close itself where supported. Connect checks for confirmation for up to 30 minutes. Use **Refresh** if you return later.
