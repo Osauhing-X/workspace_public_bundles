@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.5 — 2026-12-31 (metadata migration draft)
+
+- Move the single descriptor and existing package documentation to `meta/`.
+- Keep runtime, entry paths, package identity and legacy icon unchanged.
+- Includes README correction from draft #12; coordinate merge or use this combined successor.
+
 ## 0.1.3 — 2026-10-25
 
 - Add a package-owned multi-embed composer, safe live text preview, own-bot edit/delete controls and recoverable in-memory draft replacement.
