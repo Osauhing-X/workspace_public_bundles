@@ -79,6 +79,9 @@ try{
  for(const width of [320,1280]){
   await page.setViewportSize({width,height:840});
   await f.locator('#order').waitFor();
+  assert.equal(await f.locator('#plan option[value=one_off]').innerText(),'Prepaid · €10 per day');
+  assert.equal(await f.locator('#plan option[value=recurring]').innerText(),'Monthly · €5 per full day');
+  assert.equal(await f.locator('#cost').innerText(),'€10.00');
   const close=page.locator('#workspace-side-shell .sidebar-close');
   if(await close.isVisible()){await close.click();await page.mouse.move(width-10,20);await page.waitForTimeout(400)}
   assert.ok(await f.locator('body').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
@@ -92,7 +95,7 @@ try{
  await f.getByText('Payment link expired.',{exact:false}).waitFor();
  assert.equal(await f.locator('#terms').isChecked(),false);
  await f.locator('#days').fill('7');
- assert.match(await f.locator('#cost').innerText(),/21/);
+ assert.equal(await f.locator('#cost').innerText(),'€70.00');
  await f.locator('#terms').check();
  await f.locator('#start').click();
  await f.getByText('Continue to Stripe ↗').waitFor();

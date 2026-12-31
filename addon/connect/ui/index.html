@@ -68,7 +68,7 @@ code{font-size:16px;letter-spacing:.11em;display:inline-block;margin-top:14px}
 <p id="message"></p>
 <div id="order" hidden>
 <label>Subscription email<input type="email" id="email" autocomplete="email" maxlength="254" required placeholder="you@example.com"></label>
-<label>Billing<select id="plan"><option value="one_off">Prepaid · €3 per day</option><option value="recurring">Monthly · €1 per full day</option></select></label>
+<label>Billing<select id="plan"><option value="one_off">Prepaid · €10 per day</option><option value="recurring">Monthly · €5 per full day</option></select></label>
 <label id="duration">Days<input id="days" type="number" min="1" max="3650" value="1" required></label>
 <label class="terms"><input id="terms" type="checkbox" required><span id="termsText"></span></label>
 </div>
@@ -87,7 +87,7 @@ function quote(){
  const recurring=$('plan').value==='recurring';
  $('duration').hidden=recurring;
  $('costLabel').textContent=recurring?'Monthly billing':'One-time payment';
- $('cost').textContent=recurring?'€1 / day':$('days').validity.valid?price(300*Number($('days').value)):'—';
+ $('cost').textContent=recurring?'€5 / day':$('days').validity.valid?price(1000*Number($('days').value)):'—';
  $('usage').textContent=recurring?'Invoiced monthly for each completed 24-hour period.':'Access ends after the prepaid period. No automatic renewal.';
  $('period').textContent='';
  $('termsText').textContent=(recurring?'I agree to monthly billing. ':'I confirm the prepaid order. ')+'This Workspace can manage the subscription and access its invoices.';
@@ -129,8 +129,8 @@ function render(data){
  $('cancel').hidden=!sub?.canCancel;
  $('confirm').hidden=true;
  $('costLabel').textContent=meter?'Current period':sub?'Billing':'Billing options';
- $('cost').textContent=meter?price(meter.amount):sub?.prepaidUntil?'Prepaid':sub?'—':'€1 / day';
- $('usage').textContent=meter?meter.completed+' full days · '+meter.accepted+' recorded':sub?'No current metered charges.':'Billed monthly for completed 24-hour days. Or prepay at €3 per day.';
+ $('cost').textContent=meter?price(meter.amount):sub?.prepaidUntil?'Prepaid':sub?'—':'€5 / day';
+ $('usage').textContent=meter?meter.completed+' full days · '+meter.accepted+' recorded':sub?'No current metered charges.':'Billed monthly for completed 24-hour days. Or prepay at €10 per day.';
  $('period').textContent=sub?.prepaidUntil?'Prepaid until '+date(sub.prepaidUntil):meter?date(meter.start)+' – '+date(meter.end):'';
  if(data.expired){$('terms').checked=false;checkUntil=0;clearTimeout(returnTimer)}
  $('notice').textContent=data.expired?'Payment link expired. Review your details and confirm again to create a new link.':data.pending?'Payment or approval has not been confirmed yet.':'';
