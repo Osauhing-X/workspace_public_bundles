@@ -97,7 +97,7 @@ const date=seconds=>new Date(seconds*1000).toLocaleDateString('en-GB',{day:'nume
 const price=cents=>new Intl.NumberFormat('en-IE',{style:'currency',currency:'EUR'}).format(cents/100);
 function render(data){
  if(data.unavailable||data.mismatch){
-  $('notice').textContent=data.mismatch?'The saved order is for another installation.':'Update Core to enable installation-specific checkout.';
+  $('notice').textContent=data.mismatch?'This Workspace could not verify the saved order for this installation.':'Update Core to enable installation-specific checkout.';
   $('content').hidden=true;return;
  }
  if(data.reordering&&!current?.reordering&&!data.order){

@@ -53,6 +53,7 @@ try{
  await page.route(catalogue,mixed);
  async function discover(show){
   await page.goto(fixture.origin+'/library/package');
+  await page.getByRole('combobox',{name:'Package display'}).selectOption('uninstalled-flat');
   await page.getByRole('heading',{name:'Public example',exact:true}).waitFor();
   await page.getByRole('heading',{name:'Local example',exact:true}).waitFor();
   const locked=page.locator('article').filter({has:page.getByRole('heading',{name:'Locked example',exact:true})});
@@ -327,6 +328,14 @@ try{
  assert.equal(await f.locator('#historyTime').innerText(),beforeSave);
  assert.ok(fs.existsSync(resolve(archive,'in_due.paid.pdf')));
  assert.deepEqual(fs.readFileSync(unpaidPath),originalPdf);
+ // Capture directly from the page. The simulated invoice clock can stall
+ // Playwright's frame-by-frame element stability check during screenshots.
+ async function captureCopies(path){
+  await paidRow.evaluate(row=>row.scrollIntoView({block:'center',behavior:'instant'}));
+  const clip=await paidRow.boundingBox();
+  assert.ok(clip && clip.width>0 && clip.height>0);
+  await page.screenshot({path,clip});
+ }
  const paidRow=f.locator('.bill').filter({has:f.getByRole('button',{name:'Download PDF in_due.paid.pdf'})});
  await paidRow.getByRole('button',{name:/Earlier PDF .* saved before payment/}).waitFor();
  assert.equal(await paidRow.locator('strong').count(),1);
@@ -336,7 +345,7 @@ try{
  for(const width of [320,1280]){
   await page.setViewportSize({width,height:820});
   await paidRow.locator('.earlier').waitFor();
-  if(process.env.UI_CAPTURE)await paidRow.screenshot({path:process.env.UI_CAPTURE+'/copies-'+width+'.png'});
+  if(process.env.UI_CAPTURE)await captureCopies(process.env.UI_CAPTURE+'/copies-'+width+'.png');
   assert.ok(await f.locator('body').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
  }
  for(const [name,filename] of [[/Earlier PDF/,'in_due.unpaid.pdf'],['Download PDF in_due.paid.pdf','in_due.paid.pdf']]){
@@ -365,7 +374,7 @@ try{
  assert.match(await f.locator('#archive').innerText(),/Plus 1 earlier copy/);
  await page.setViewportSize({width:320,height:820});
  assert.ok(await f.locator('body').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
- if(process.env.UI_CAPTURE)await paidRow.screenshot({path:process.env.UI_CAPTURE+'/copies-archive.png'});
+ if(process.env.UI_CAPTURE)await captureCopies(process.env.UI_CAPTURE+'/copies-archive.png');
  await page.unroute('**/api/CRUD*',olderHistory);
  // A refresh can lose both sources without navigating away. Never leave
  // the old balance rows or download controls active in that case.
@@ -402,6 +411,7 @@ try{
  const retry=page.getByRole('button',{name:'Retry previews'});
  await retry.waitFor();
  const search=page.locator('.discovery input[type=search]');
+ await page.getByRole('combobox',{name:'Package display'}).selectOption('uninstalled-flat');
  await search.fill('Fixture');
  await retry.press('Enter');
  await page.getByText("Synthetic module",{exact:true}).waitFor();

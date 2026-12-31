@@ -325,3 +325,118 @@ test('paid ranking coverage fails closed for legacy, partial or stale history wi
  state.invoiceHistory.checkedAt=0;mode='complete';result=await run();assert.equal(result.paymentsComplete,true);
  mode='offline';state.invoiceHistory.checkedAt=0;result=await run();assert.equal(result.stale,true);assert.equal(result.paymentsComplete,false);
 });
+
+test('unbound or foreign billing state never discloses data, adopts an order or contacts the provider',async()=>{
+ const id='A'.repeat(43),other='B'.repeat(43);
+ for(const installation of [undefined,null,'',false,other]){
+  const state={secret:'S'.repeat(43),subscription:{serviceId:'sub_X',canCancel:true},
+   order:{email:'same@example.test'},archive:{in_X:'digest'},invoiceHistory:{invoices:[{id:'in_X'}]}};
+  if(installation!==undefined)state.installation=installation;
+  const before=structuredClone(state);
+  let requests=0;
+  for(const operation of ['read','catalogue-list','catalogue-archive','write']){
+   for(const action of operation==='write'?['prepare','checkout','refresh','cancel','invoices','pdf','verify-local','reorder']:['read']){
+    const body={action,confirmed:true,installation_id:id,serviceId:'sub_X',packageId:'example',invoiceId:'in_X'};
+    const output=await manage({payload:{operation,installation_id:id,state,body},fetch:async()=>{requests++;throw Error('Unexpected request')}});
+    assert.deepEqual(output,{result:{mismatch:true}});
+   }
+  }
+  assert.equal(requests,0);
+  assert.deepEqual(state,before);
+ }
+});
+
+test('same billing email keeps checkout, invoice cache and cancellation scoped to one Core',async()=>{
+ const email='same@example.test',owners=new Map(),calls=[];
+ async function setup(label){
+  const id=label.repeat(43),serviceId='sub_'+label,invoiceId='in_'+label;
+  let state={};
+  const fetch=async(url,request)=>{
+   const body=JSON.parse(request.body);
+   assert.equal(body.installationId,id);
+   assert.equal(owners.get(request.headers.authorization),id);
+   calls.push([label,body.operation]);
+   const respond=value=>Response.json({test_mode:true,...value});
+   if(body.operation==='checkout'){
+    assert.equal(body.email,email);
+    return respond({status:'complete'});
+   }
+   if(body.operation==='invoices')return respond({invoices:[{id:invoiceId,status:'paid',paidAt:123,amount:300}],paymentsComplete:true,balanceComplete:true});
+   if(body.operation==='cancel')assert.equal(body.expectedServiceId,serviceId);
+   return respond({active:true,canCancel:body.operation==='status',serviceId,cancellation:body.operation==='cancel'?'requested':null});
+  };
+  const write=async(action,fields={})=>{
+   const output=await manage({payload:{operation:'write',state,installation_id:id,body:{action,...fields}},fetch});
+   state=output.state??state;
+   assert.ok(!JSON.stringify(output.result).includes(state.secret));
+   return output.result;
+  };
+  await write('prepare');
+  const bearer='Bearer '+state.secret;
+  assert.equal(owners.has(bearer),false);
+  owners.set(bearer,id);
+  await write('checkout',{email,mode:'recurring',confirmed:true,installationId:'ignored'});
+  await write('refresh');
+  return write;
+ }
+ const a=await setup('A'),b=await setup('B');
+ for(const [request,id] of [[a,'in_A'],[b,'in_B'],[a,'in_A'],[b,'in_B']]){
+  assert.deepEqual((await request('invoices')).invoices.map(row=>row.id),[id]);
+ }
+ assert.deepEqual(calls.filter(([,op])=>op==='invoices'),[['A','invoices'],['B','invoices']]);
+ await assert.rejects(a('cancel',{serviceId:'sub_B',confirmed:true}));
+ await a('cancel',{serviceId:'sub_A',confirmed:true});
+ await assert.rejects(a('cancel',{serviceId:'sub_A',confirmed:true}));
+ assert.deepEqual(calls.filter(([,op])=>op==='cancel'),[['A','cancel']]);
+});
+
+test('unpaid invoices cannot carry arbitrary payment metadata into the cache or UI',async()=>{
+ const installation='I'.repeat(43);
+ const state={installation,secret:'S'.repeat(43),subscription:{}};
+ const invoice={id:'in_open',status:'open',amount:1250,paidAt:{internal:'private-field'}};
+ const output=await manage({payload:{installation_id:installation,operation:'write',state,body:{action:'invoices'}},
+  fetch:async()=>Response.json({test_mode:true,invoices:[invoice],balanceComplete:true,paymentsComplete:true})});
+ for(const view of [output.result,output.state.invoiceHistory]){
+  assert.equal(view.invoices[0].status,'open');
+  assert.equal(view.invoices[0].paidAt,null);
+  assert.equal(JSON.stringify(view).includes('private-field'),false);
+ }
+ output.state.invoiceHistory.invoices[0]=invoice;
+ const cached=await manage({payload:{installation_id:installation,operation:'write',state:output.state,body:{action:'invoices'}},
+  fetch:async()=>assert.fail('cache hit must stay local')});
+ assert.equal(cached.result.invoices[0].paidAt,null);
+ assert.equal(cached.result.stale,undefined);
+ assert.equal(cached.state,undefined);
+});
+
+for(const test_mode of [false,undefined]){
+ for(const action of ['checkout','refresh','cancel','invoices','pdf','catalogue-list']){
+  test(action+' rejects '+(test_mode===false?'live':'unmarked')+' responses in sandbox',async()=>{
+   const installation='I'.repeat(43),secret='S'.repeat(43);
+   const state={installation,secret,...(action==='checkout'?{}:{subscription:{canCancel:true,serviceId:'example'}})};
+   const original=structuredClone(state);
+   const body={action,confirmed:true,mode:'recurring',email:'billing@example.invalid',serviceId:'example',invoiceId:'in_test'};
+   const payload={operation:action==='catalogue-list'?action:'write',installation_id:installation,body,state};
+   let calls=0;
+   const attempt=manage({payload,fetch:async()=>{
+    calls++;
+    return Response.json({
+     test_mode,active:true,canCancel:true,status:'open',url:'https://checkout.stripe.com/c/pay/example',
+     packages:['demo'],invoices:[{id:'in_test',status:'paid',amount:100,paidAt:1700000000}],
+     balanceComplete:true,paymentsComplete:true,id:'in_test',base64:'JVBERi0='
+    });
+   }});
+   if(action==='invoices'){
+    const {result,state:saved}=await attempt;
+    assert.equal(result.stale,true);
+    assert.notEqual(result.balanceComplete,true);
+    assert.deepEqual(result.invoices,[]);
+    assert.deepEqual(saved.invoiceHistory.invoices,[]);
+   }else{
+    await assert.rejects(attempt,/Invalid environment|Invalid catalogue|Invalid order status/);
+   }
+   assert.equal(calls,1);
+   assert.deepEqual(state,original);
+  });
+ }
+}

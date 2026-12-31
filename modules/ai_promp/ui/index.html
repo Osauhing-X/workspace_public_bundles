@@ -82,7 +82,7 @@ h1,h2,p{margin:0}.muted,small{color:var(--muted)}
 <div class="config-group"><div class="config-label"><b>Development scope</b><small>Define what you want to build.</small></div><div class="config-fields"><label class="field">Scope<select id="scope"><option value="individual">Individual unit</option><option value="bundle">Bundle</option></select></label>
 <label class="field" data-single>Source type<select id="kind"></select></label><small id="bundle-help" hidden>Multiple independent packages in one bundle.</small></div></div>
 <div class="config-group"><div class="config-label"><b>Package identity</b><small>Manifest metadata.</small></div><div class="config-fields">
-<label class="field">Display name *<input id="name" maxlength="100" placeholder="Customer portal"></label><div class="grid identity-grid" data-single><label class="field">Package ID *<input id="id" maxlength="64" spellcheck="false" placeholder="customer-portal"></label><label class="field">Version *<input id="version" value="0.1.0" maxlength="64"></label></div>
+<label class="field">Display name *<input id="name" maxlength="100" placeholder="Customer portal"></label><div class="grid identity-grid" data-single><label class="field">Package ID *<input id="id" maxlength="63" spellcheck="false" placeholder="customer-portal"></label><label class="field">Version *<input id="version" value="0.1.0" maxlength="64"></label></div>
 <label class="field" id="integration-field" hidden>Integration ID<input id="integrationId" maxlength="128" placeholder="ee.company.inventory"></label>
 <label class="field">Description<textarea id="description" maxlength="400" rows="3" placeholder="Describe the package purpose"></textarea></label>
 <div id="bundle" hidden><h2>Child packages</h2><div id="children"></div><button id="add-child" type="button">Add package</button></div>
@@ -117,39 +117,65 @@ h1,h2,p{margin:0}.muted,small{color:var(--muted)}
   const max = 4*1024*1024;
   const safe = /^(?:[a-zA-Z0-9_][a-zA-Z0-9_.-]*\/)*[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/;
   function clean(s, length=1000){return String(s??'').trim().slice(0,length);}
-  function manifest(input){
-    const id=clean(input.id,64), kind=clean(input.kind,32), name=clean(input.name,100);
+  function displayKind(m){
+    return m.kind==='integration'&&(m.service===true||(m.runtime?.type==='node'&&m.runtime.background===true))?'service':m.kind;
+  }
+  function manifest(input,index=0){
+    const id=String(input.id??'').trim(), kind=displayKind(input), name=clean(input.name,100);
     const version=clean(input.version,64);
-    if(!name||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id))throw Error('Use a name and a valid package ID (letters, numbers and hyphens).');
+    if(!name||id.length<2||id.length>63||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id))throw Error('Use a name and a valid package ID (2-63 lowercase letters, numbers and hyphens).');
     if(!Object.hasOwn(types,kind))throw Error('Choose a Workspace package type.');
     if(!/^\d+\.\d+\.\d+(?:-[0-9a-z.-]+)?$/i.test(version))throw Error('Use a version such as 0.1.0.');
     const d={schema_version:1,id,kind,version,name,description:clean(input.description,400),environment:[],actions:[],cron:[],runtime:{type:'none'}};
-    if(kind==='integration')d.integration_id=clean(input.integrationId,128);
-    if(kind==='integration'&&!/^[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)+$/i.test(d.integration_id))throw Error('Enter an integration ID such as ee.company.inventory.');
+    if(!d.description)delete d.description;
+    if(kind==='application')d.runtime={type:'static',document_root:'public',port:4173+index};
+    if(kind==='service'){d.kind='integration';d.service=true;}
+    if(d.kind==='integration')d.integration_id=String(input.integrationId??input.integration_id??'').trim();
+    if(d.kind==='integration'&&(d.integration_id.length>128||!/^[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)+$/.test(d.integration_id)))throw Error('Enter an integration ID such as ee.company.inventory.');
     return d;
   }
   function files(input, now=new Date()){
     const existing=input.mode==='existing', bundle=input.scope==='bundle';
     const children=bundle?input.children??[]:[input];
     if(!children.length||children.length>24)throw Error('A bundle needs 1–24 child packages.');
-    const manifests=children.map(manifest);
-    if(new Set(manifests.map(m=>m.id)).size!==manifests.length)throw Error('Use a different package ID for each package.');
     const old=input.previousManifest;
-    if(existing&&!bundle&&old&&(old.kind!==manifests[0].kind||old.id!==manifests[0].id))throw Error('An existing package must keep its ID and type.');
+    if(old&&bundle!==(old.developmentScope==='bundle'))throw Error('An imported development must keep its scope.');
+    if(bundle&&old&&(!Array.isArray(old.packages)||!old.packages.length||old.packages.some(row=>!row?.original||row.original.id!==row.id||displayKind(row.original)!==row.kind)))
+      throw Error('Missing original package settings. Re-import the original ZIP before exporting.');
+    const manifests=children.map((child,index)=>{
+      const next=manifest(child,index);
+      const originId=child.originId??next.id;
+      const original=bundle?old?.packages?.find(row=>row.id===originId)?.original:old;
+      if(bundle&&child.originId&&(!original||originId!==next.id))throw Error('An existing package must keep its ID and type.');
+      if(bundle&&child.originId===''&&old?.packages?.some(row=>row.id===next.id))throw Error('This ID belongs to an imported package. Choose a new ID.');
+      if(!original)return next;
+      if(displayKind(original)!==displayKind(next)||original.id!==next.id)throw Error('An existing package must keep its ID and type.');
+      if(original.integration_id&&original.integration_id!==next.integration_id)throw Error('An existing package must keep its integration ID.');
+      // The child form edits identity labels and version only. Keep the
+      // remaining declarations attached to this exact package, never its position.
+      const merged={...original,...next,schema_version:original.schema_version??next.schema_version};
+      for(const field of ['environment','actions','cron','runtime']){
+        if(original[field]!==undefined)merged[field]=original[field];
+      }
+      if(next.kind==='application'&&original.runtime?.type==='none')merged.runtime=next.runtime;
+      if(!bundle&&!next.description)delete merged.description;
+      return merged;
+    });
+    if(new Set(manifests.map(m=>m.id)).size!==manifests.length)throw Error('Use a different package ID for each package.');
     const cards=(input.cards??[]).slice(0,100).map((c,i)=>({id:clean(c.id,80)||'item-'+(i+1),status:statuses.includes(c.status)?c.status:'requirements',title:clean(c.title,200),description:clean(c.description,3000)})).filter(c=>c.title);
     if(!cards.length)throw Error('Add at least one requirement.');
     const deps=clean(input.connections,10000)||'No selected connections. Do not invent endpoints.';
-    const manifestDocument=bundle?{developmentScope:'bundle',name:clean(input.name,100),packages:manifests.map(m=>({id:m.id,kind:m.kind,path:types[m.kind]+'/'+m.id+'/manifest.json'}))}:({...((existing&&old)||{}),...manifests[0],...(existing&&old?{environment:old.environment??[],actions:old.actions??[],cron:old.cron??[],runtime:old.runtime??{type:'none'}}:{})});
+    const manifestDocument=bundle?{developmentScope:'bundle',name:clean(input.name,100),packages:manifests.map(m=>({id:m.id,kind:displayKind(m),path:types[displayKind(m)]+'/'+m.id+'/manifest.json'}))}:manifests[0];
     if(bundle&&!manifestDocument.name)throw Error('Enter a bundle name.');
     const history=Array.isArray(input.history)?input.history.slice(-19):[];
     const o=Object.create(null);
     const out=(p,v)=>{o[p]=typeof v==='string'?v:JSON.stringify(v,null,2)+'\n';};
     out('manifest.json',manifestDocument);
-    if(bundle) for(const m of manifests)out(types[m.kind]+'/'+m.id+'/manifest.json',m);
+    if(bundle) for(const m of manifests)out(types[displayKind(m)]+'/'+m.id+'/manifest.json',m);
     out('development_requirements.txt','DEVELOPMENT REQUIREMENTS\n\n'+statuses.map(s=>'['+s.toUpperCase()+']\n'+cards.filter(c=>c.status===s).map(c=>'- '+c.title+'\n  '+c.description).join('\n')).join('\n\n')+'\n\n--- WORKSPACE HISTORY JSON ---\n'+JSON.stringify([...history,{date:now.toISOString(),cards}],null,2)+'\n');
     out('promp_and_api_endpoints.txt',(existing?'UPDATE AN EXISTING WORKSPACE PACKAGE. Preserve existing source, identity and unrelated behavior.':'CREATE WORKSPACE PACKAGE SOURCE. The attached files are a development brief, not an installed package.')+'\nRead development_requirements.txt as individual Kanban cards. Implement outstanding requirements; keep already completed behavior. Verify current Core APIs, permission model and manifest schema against official Workspace sources. Do not change Core UI or hard-code access tokens. Use only approved package dependencies and never treat these notes as access grants. Add tests.\n\nAPI CONTRACT NOTES (verify before use)\n'+deps+'\n');
-    out('source_types_code_structure.txt','Workspace package types\n\n'+Object.entries(types).map(([type,path])=>type+': '+path+'/<package-id>/manifest.json').join('\n')+'\n\nKeep code, optional ui/, and documentation inside each package. Use the supported Core sandbox and declared APIs. An api/ directory alone must not grant access.\n');
-    out('bundle_folder_structure.txt',(bundle?'Development bundle (root manifest is a brief, not an installable Core manifest):\n  manifest.json\n'+manifestDocument.packages.map(p=>'  '+p.path).join('\n'):'Individual package ['+manifests[0].kind+']: manifest.json belongs at the package root.')+'\n');
+    out('source_types_code_structure.txt','Workspace package types\n\n'+Object.entries(types).map(([type,path])=>type+': '+path+'/<package-id>/manifest.json').join('\n')+'\n\nKeep code, optional ui/, and documentation inside each package. Use the supported Core sandbox and declared APIs. Use kind integration with service: true for Services. For new static Applications create public/index.html and review the placeholder runtime.port before installation. Preserve existing runtime settings. Folder membership grants no API or data access. Published JSON requires both approvals for the exact caller, target, verb and logical path, for example GET /data/folder?id=calendar&path=/users. Never assume a general RPC endpoint exists.\n');
+    out('bundle_folder_structure.txt',(bundle?'Development bundle (root manifest is a brief, not an installable Core manifest):\n  manifest.json\n'+manifestDocument.packages.map(p=>'  '+p.path).join('\n'):'Individual package ['+displayKind(manifests[0])+']: manifest.json belongs at the package root.')+'\n');
     return o;
   }
   function crc(bytes){let c=-1;for(const b of bytes){c^=b;for(let i=0;i<8;i++)c=(c>>>1)^(-(c&1)&0xedb88320);}return(c^-1)>>>0;}
@@ -194,10 +220,21 @@ h1,h2,p{margin:0}.muted,small{color:var(--muted)}
     if(req.length!==2)throw Error('Requirements history is missing or invalid.');
     const history=JSON.parse(req[1]);if(!Array.isArray(history))throw Error('Invalid requirements history.');
     const previousManifest=JSON.parse(result['manifest.json']);
-    const children=previousManifest.developmentScope==='bundle'?(previousManifest.packages??[]).slice(0,24).map(x=>JSON.parse(result[x.path])):undefined;
+    let children;
+    if(previousManifest.developmentScope==='bundle'){
+      const rows=previousManifest.packages;
+      if(!Array.isArray(rows)||!rows.length||rows.length>24||new Set(rows.map(row=>row.id)).size!==rows.length)throw Error('Invalid bundle package list.');
+      children=rows.map(row=>{
+        if(!Object.hasOwn(types,row.kind)||row.path!==types[row.kind]+'/'+row.id+'/manifest.json'||!Object.hasOwn(result,row.path))throw Error('Invalid bundle package path.');
+        const original=JSON.parse(result[row.path]);
+        if(original.id!==row.id||displayKind(original)!==row.kind)throw Error('Bundle package identity mismatch.');
+        row.original=original;
+        return {...original,originId:row.id};
+      });
+    }
     return {previousManifest,children,history,cards:history.at(-1)?.cards??[],connections:(result['promp_and_api_endpoints.txt']??'').split('API CONTRACT NOTES (verify before use)\n')[1]?.trim()??''};
   }
-  root.AIPrompt=Object.freeze({files,zip,importBrief,manifest,types});
+  root.AIPrompt=Object.freeze({files,zip,importBrief,manifest,types,displayKind});
 })(globalThis);
 </script><script>
 (() => {
@@ -208,7 +245,7 @@ h1,h2,p{margin:0}.muted,small{color:var(--muted)}
   let baseline='', nextSwitch=null, catalog=[], selected=new Set(), importedManifest=null, history=[]; const pending=new Map();
   const fileInfo={'promp_and_api_endpoints.txt':'AI instructions & API contracts','development_requirements.txt':'Requirements & revision history','source_types_code_structure.txt':'Source structure specification','manifest.json':'Package configuration','bundle_folder_structure.txt':'Bundle directory structure'};
   const statuses={requirements:'Requirements',progress:'In progress',done:'Done'};
-  const slug=s=>s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,64).replace(/-$/,'');
+  const slug=s=>s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,63).replace(/-$/,'');
   function newKey(){
     if(typeof crypto.randomUUID==='function')return crypto.randomUUID();
     const bytes=crypto.getRandomValues(new Uint8Array(16));
@@ -224,7 +261,7 @@ h1,h2,p{margin:0}.muted,small{color:var(--muted)}
   function layout(){
     const bundle=el('scope').value==='bundle';el('bundle').hidden=el('bundle-help').hidden=!bundle;
     document.querySelectorAll('[data-single]').forEach(x=>x.hidden=bundle);
-    el('integration-field').hidden=bundle||el('kind').value!=='integration';
+    el('integration-field').hidden=bundle||!['integration','service'].includes(el('kind').value);
     if(bundle&&!el('children').children.length)child();
   }
   function input(value,maxLength=100){const n=document.createElement('input');n.value=value??'';n.maxLength=maxLength;return n;}
@@ -236,14 +273,21 @@ h1,h2,p{margin:0}.muted,small{color:var(--muted)}
   function child(data={}){
     if(el('children').children.length>=24)return msg('A bundle can have at most 24 child packages.',true);
     const wrap=document.createElement('div');wrap.className='card';const grid=document.createElement('div');grid.className='fields';
-    const name=input(data.name), id=input(data.id,64), version=input(data.version??'0.1.0',64), type=document.createElement('select'), integration=input(data.integrationId??data.integration_id,128);
-    kindOptions(type);type.value=Object.hasOwn(g.types,data.kind)?data.kind:'module';
+    const name=input(data.name), id=input(data.id,63), version=input(data.version??'0.1.0',64), type=document.createElement('select'), integration=input(data.integrationId??data.integration_id,128);
+    kindOptions(type);type.value=Object.hasOwn(g.types,g.displayKind(data))?g.displayKind(data):'module';
+    const originId=data.originId??(importedManifest?.packages?.some(row=>row.original&&row.id===data.id)?data.id:'');
+    if(originId){
+      id.readOnly=true;type.disabled=true;integration.readOnly=!!importedManifest?.packages?.find(row=>row.id===originId)?.original?.integration_id;
+      const note=document.createElement('small');
+      note.textContent='Imported package. To change its identity, remove it and add a package with a new ID.';
+      wrap.append(note);
+    }
     let custom=!!data.id;
-    name.addEventListener('input',()=>{if(!custom)id.value=slug(name.value);});
+    name.addEventListener('input',()=>{if(!originId&&!custom)id.value=slug(name.value);});
     id.addEventListener('input',()=>custom=!!id.value);
-    const i=label('Integration ID',integration);const show=()=>i.hidden=type.value!=='integration';show();type.addEventListener('change',show);
+    const i=label('Integration ID',integration);const show=()=>i.hidden=!['integration','service'].includes(type.value);show();type.addEventListener('change',show);
     grid.append(label('Name',name),label('ID',id),label('Type',type),label('Version',version),i);
-    wrap.append(grid,removeButton(wrap,'children'));wrap.read=()=>({name:name.value,id:id.value,kind:type.value,version:version.value,integrationId:integration.value});el('children').append(wrap);
+    wrap.append(grid,removeButton(wrap,'children'));wrap.read=()=>({originId,name:name.value,id:id.value,kind:type.value,version:version.value,integrationId:integration.value});el('children').append(wrap);
     return name;
   }
   function card(data={}){
@@ -329,7 +373,7 @@ h1,h2,p{margin:0}.muted,small{color:var(--muted)}
         const m=JSON.parse(await file.text());const valid=v=>typeof v==='string'&&/^[a-z0-9][a-z0-9_.-]{0,127}$/i.test(v);
         if(!valid(m?.id)||!Object.hasOwn(g.types,m.kind))continue;
         const requires=(Array.isArray(m.requires)?m.requires:[]).map(d=>typeof d==='string'?d:d?.id).filter(valid).slice(0,50);
-        const p={id:m.id,name:typeof m.name==='string'?m.name.slice(0,100):m.id,kind:m.kind,requires:[...new Set(requires)]};
+        const p={id:m.id,name:typeof m.name==='string'?m.name.slice(0,100):m.id,kind:g.displayKind(m),requires:[...new Set(requires)]};
         const idx=catalog.findIndex(x=>x.id===p.id);if(idx>=0)catalog[idx]=p;else if(catalog.length<100)catalog.push(p);else continue;
         count++;
       }catch{ /* Ignore files that are not valid package manifests. */ }
@@ -344,7 +388,7 @@ h1,h2,p{margin:0}.muted,small{color:var(--muted)}
       const data=snapshot();
       const connected=[...connections()].map(id=>{const p=catalog.find(x=>x.id===id);return p?p.name+' ('+p.kind+': '+id+')'+(selected.has(id)?'':' [required]'):id+' [required, manifest not supplied]';});
       const notes=[connected.length?'Connected packages:\n'+connected.join('\n'):'',data.form.connections].filter(Boolean).join('\n\n');
-      latest=g.files({...data.form,connections:notes,cards:data.cards,children:data.children,previousManifest:importedManifest,history,mode:el('development-mode').value==='existing'&&exported?'existing':'new'});
+      latest=g.files({...data.form,connections:notes,cards:data.cards,children:data.children,previousManifest:importedManifest,history,mode:el('development-mode').value==='existing'&&(exported||importedManifest)?'existing':'new'});
       return true;
     }catch(e){invalidate();msg(e.message,true);if(!el('name').value.trim())el('name').focus();return false;}
   }
@@ -402,6 +446,11 @@ h1,h2,p{margin:0}.muted,small{color:var(--muted)}
   function applyDevelopment(d){
     catalog=d?.catalog??[];selected=new Set(d?.selected??[]);importedManifest=d?.sourceManifest??null;history=d?.history??[];key=d?.key??null;revision=d?.revision??0;exported=d?.exported===true;idEdited=!!d;board='requirements';
     for(const field of fields)el(field).value=d?.form?.[field]??({scope:'individual',kind:'module',version:'0.1.0'})[field]??'';
+    el('scope').disabled=!!importedManifest;
+    const single=!!importedManifest&&importedManifest.developmentScope!=='bundle';
+    el('id').readOnly=single;
+    el('kind').disabled=single;
+    el('integrationId').readOnly=single&&!!importedManifest.integration_id;
     el('children').replaceChildren();d?.children?.forEach(child);el('cards').replaceChildren();d?.cards?.forEach(card);
     if(!el('cards').children.length)card();
     layout();drawBoards();drawCatalog();invalidate();baseline=JSON.stringify(snapshot());
@@ -468,7 +517,7 @@ h1,h2,p{margin:0}.muted,small{color:var(--muted)}
     try{
       const brief=await g.importBrief(file), m=brief.previousManifest;
       switchSafely(()=>{
-        applyDevelopment({exported:true,form:{...m,scope:brief.children?'bundle':'individual',kind:m.kind??'module',integrationId:m.integration_id??'',connections:brief.connections},children:brief.children,cards:brief.cards});
+        applyDevelopment({exported:true,sourceManifest:m,form:{...m,scope:brief.children?'bundle':'individual',kind:g.displayKind(m)??'module',integrationId:m.integration_id??'',connections:brief.connections},children:brief.children,cards:brief.cards});
         importedManifest=m;history=brief.history.slice(-5);el('development-mode').value='existing';el('existing').hidden=false;void loadList();msg('ZIP opened. Save it to add it to your developments.');
       });
     }catch(error){msg(error.message,true);}

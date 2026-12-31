@@ -17,3 +17,11 @@ The ZIP holds a proposed manifest, prompt/API notes, requirements and folder gui
 ## Run tests
 
 From this package root, run `node --test`. No dependencies are required.
+
+## Core manifest compatibility
+
+Service uses a stable Integration ID and exports as `kind: "integration"` with `service: true` under `services/`. Enter that ID when reopening an older Service brief that lacks it. New Application briefs suggest a static `public/` root and example ports starting at 4173. Review the port and create the site files before installation. An individual imported manifest keeps its existing runtime. The generated ZIP is a development brief. It contains no runnable site, credentials or automatic grants.
+
+## Editing imported briefs
+
+Imported briefs keep their original scope. Child IDs, package types and existing integration IDs stay fixed across edits, saves and reloads. Edit the name or version in place to keep the original declarations. To replace a child, remove it and add a new package with a different ID. The replacement starts with fresh settings. If an older saved brief lacks the original child manifests, re-import the original ZIP before exporting. Missing declarations cannot be recovered from the package list alone.

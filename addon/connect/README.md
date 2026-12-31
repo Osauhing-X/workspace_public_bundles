@@ -2,6 +2,12 @@
 
 Use the verified Osaühing X public bundle in Workspace. This preview requires Core support for installation references and external link confirmation, plus the Iseteenindus guest management API. The payment environment is sandbox only.
 
+## Installation and storage boundary
+
+A fresh installation starts with empty state. A saved order must carry the current Core installation ID, even when two installations share the same billing email. If verification fails, Connect keeps the record untouched and suppresses order details and billing requests. Check the original installation and its backup before attempting recovery. Never edit the stored ID to transfer access.
+
+This version uses ordinary Core package state. Treat that storage and its backups as sensitive because the order management credential is stored there. The optional Core server-only storage feature requires separate host enrollment and migration review. This package does not activate it.
+
 ## Subscribe and manage
 
 1. Enable Connect, enter the billing email and select monthly billing or prepaid days. Review the price and confirm the terms.

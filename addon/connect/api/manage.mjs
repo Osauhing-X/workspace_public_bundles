@@ -4,12 +4,14 @@ const origin='https://iseteenindus.oux.ee';
 const valid=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{43}$/.test(value);
 function invoiceRow(row){
  if(typeof row?.id!=='string'||!/^in_[a-zA-Z0-9]{1,100}$/.test(row.id)||!Number.isSafeInteger(row.amount)||row.amount<0||!['paid','open','uncollectible'].includes(row.status??'paid')||((row.status??'paid')==='paid'&&!Number.isSafeInteger(row.paidAt))||(row.dueAt!=null&&!Number.isSafeInteger(row.dueAt)))throw Error('Invalid invoice');
- return {id:row.id,status:row.status??'paid',dueAt:row.dueAt??null,number:typeof row.number==='string'?row.number.slice(0,128):row.id,amount:row.amount,paidAt:row.paidAt,pdf:row.pdf===true};
+ return {id:row.id,status:row.status??'paid',dueAt:row.dueAt??null,number:typeof row.number==='string'?row.number.slice(0,128):row.id,amount:row.amount,paidAt:(row.status??'paid')==='paid'?row.paidAt:null,pdf:row.pdf===true};
 }
 export async function manage({payload,fetch}){
  const {operation,body,state,installation_id:id}=payload;
  if(!valid(id))return {result:{unavailable:true}};
- if(state.installation&&state.installation!==id)return {result:{mismatch:true}};
+ // Only Core's empty initial state may start without an installation binding.
+ // Never adopt existing orders, cached invoices or credentials on first read.
+ if(Object.keys(state).length && state.installation!==id)return {result:{mismatch:true}};
  const secret=state.secret;
  const previous=state.installation===id?state.previousOrders??[]:[];
  const archive=state.installation===id?state.archive??{}:{};
@@ -84,7 +86,12 @@ export async function manage({payload,fetch}){
  if(body.action==='pdf'&&!/^in_[a-zA-Z0-9]{1,100}$/.test(body.invoiceId))throw Error('Invalid invoice');
  if(body.action==='invoices'){
   if(state.installation!==id)throw Error('Missing installation');
-  const now=Date.now(),cache=state.invoiceHistory;
+  const now=Date.now(),saved=state.invoiceHistory;
+  let cache=null;
+  if(saved){
+   try{cache={...saved,invoices:saved.invoices.map(invoiceRow)}}
+   catch{ /* Retrieve a fresh snapshot if the saved rows cannot be validated. */ }
+  }
   const history=value=>{
    const serverNow=Date.now();
    return {...value,paymentsComplete:value.paymentsComplete===true&&!value.stale&&!value.partial,serverNow,retryAfterMs:Math.max(0,value.checkedAt+invoiceInterval-serverNow)};
