@@ -80,7 +80,7 @@
             <button class="icon-button _secondary" onclick={() => onStartBoardEdit?.(board.id)} aria-label={i18n.editBoard} title={i18n.editBoard}>
               <svg fill="currentColor"><use href={icon('edit')} /></svg>
             </button>
-            <button class="icon-button _danger" onclick={() => onDeleteBoard?.(board.id)} aria-label={i18n.deleteBoard} title={i18n.deleteBoard}>
+            <button class="icon-button _danger" onclick={(event) => onDeleteBoard?.(board.id, event.currentTarget)} aria-label={i18n.deleteBoard} title={i18n.deleteBoard}>
               <svg fill="currentColor"><use href={icon('delete')} /></svg>
             </button>
           </div>
@@ -143,7 +143,7 @@
                     <button class="icon-button _secondary" onclick={() => onStartCardEdit?.(card.id)} aria-label={i18n.editCard} title={i18n.editCard}>
                       <svg fill="currentColor"><use href={icon('edit')} /></svg>
                     </button>
-                    <button class="icon-button _danger" onclick={() => onDeleteCard?.(card.id)} aria-label={i18n.deleteCard} title={i18n.deleteCard}>
+                    <button class="icon-button _danger" onclick={(event) => onDeleteCard?.(card.id, event.currentTarget)} aria-label={i18n.deleteCard} title={i18n.deleteCard}>
                       <svg fill="currentColor"><use href={icon('delete')} /></svg>
                     </button>
                   </span>
@@ -196,7 +196,7 @@
                       <button class="icon-button _secondary" onclick={() => onStartCardEdit?.(card.id)} aria-label={i18n.editCard} title={i18n.editCard}>
                         <svg fill="currentColor"><use href={icon('edit')} /></svg>
                       </button>
-                      <button class="icon-button _danger" onclick={() => onDeleteCard?.(card.id)} aria-label={i18n.deleteCard} title={i18n.deleteCard}>
+                      <button class="icon-button _danger" onclick={(event) => onDeleteCard?.(card.id, event.currentTarget)} aria-label={i18n.deleteCard} title={i18n.deleteCard}>
                         <svg fill="currentColor"><use href={icon('delete')} /></svg>
                       </button>
                     </span>

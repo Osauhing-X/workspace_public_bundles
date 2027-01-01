@@ -1,5 +1,5 @@
 <script>
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import actionButtons from '../../ui/action_buttons.svg?raw';
   import { moduleRequest as fetch } from '../../ui/bridge.js';
   import { labels as i18n } from '../../ui/labels.js';
@@ -54,6 +54,8 @@
   let fullscreen = $state(false);
   let mainElement = $state(null);
   let deletion = $state(null);
+  let deletionDialog = $state(null);
+  let deletionCancel = $state(null);
   let search = $state('');
   let labelFilter = $state('');
   const availableLabels = $derived.by(() => {
@@ -62,8 +64,41 @@
     return [...found].sort((a,b) => a[1].localeCompare(b[1]));
   });
   const matchingCards = $derived((activeKanban?.cards ?? []).filter(card => taskMatches(card,search,labelFilter)).length);
-  function confirmDeletion(text) { return new Promise(resolve => { deletion = { text, resolve }; }); }
-  function finishDeletion(answer) { deletion.resolve(answer); deletion = null; }
+  // Preserve the existing confirmation box while temporarily making the board inert.
+  function confirmDeletion(text, trigger, fallback) {
+    if (deletion) return Promise.resolve(false);
+    return new Promise(resolve => {
+      deletion = { text, resolve, trigger, fallback };
+      void tick().then(() => deletionCancel?.focus({ preventScroll: true }));
+    });
+  }
+  async function finishDeletion(answer) {
+    if (!deletion) return;
+    const pending = deletion;
+    deletion = null;
+    await tick();
+    const target = !answer && pending.trigger?.isConnected ? pending.trigger : pending.fallback;
+    if (target?.isConnected) target.focus({ preventScroll: true });
+    pending.resolve(answer);
+  }
+  function deletionKeys(event) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      void finishDeletion(false);
+    } else if (event.key === 'Tab') {
+      const buttons = deletionDialog?.querySelectorAll('button');
+      if (!buttons?.length) return;
+      const first = buttons[0], last = buttons[buttons.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+  }
 
   const endpoint = () => 'module';
   const activeKanban = $derived(settings.kanbans?.find((kanban) => kanban.id === settings.active_kanban_id) ?? settings.kanbans?.[0]);
@@ -207,9 +242,9 @@
     if (await persist(i18n.boardSaved)) clearEdit();
   }
 
-  async function deleteBoard(boardId) {
+  async function deleteBoard(boardId, trigger) {
     if (!canChange()) return;
-    if (!await confirmDeletion(i18n.deleteBoardConfirm)) return;
+    if (!await confirmDeletion(i18n.deleteBoardConfirm, trigger, mainElement?.querySelector('select[aria-label="Board Set"]'))) return;
     await change(() => {
     activeKanban.cards = (activeKanban.cards ?? []).filter((card) => card.board_id !== boardId);
     activeKanban.boards = (activeKanban.boards ?? [])
@@ -250,9 +285,9 @@
     if (await persist(i18n.cardSaved)) clearEdit();
   }
 
-  async function deleteCard(cardId) {
+  async function deleteCard(cardId, trigger) {
     if (!canChange()) return;
-    if (!await confirmDeletion(i18n.deleteCardConfirm)) return;
+    if (!await confirmDeletion(i18n.deleteCardConfirm, trigger, trigger?.closest('.board')?.querySelector('.board-footer button') ?? mainElement?.querySelector('select[aria-label="Board Set"]'))) return;
     await change(() => {
     activeKanban.cards = (activeKanban.cards ?? []).filter((card) => card.id !== cardId);
     editingCards = editingCards.filter((item) => item !== cardId);
@@ -325,7 +360,8 @@
 
 <main bind:this={mainElement} class:fullscreen class="kanban-module grid gap _3">
 
-  {#if deletion}<div tabindex="-1" class="box _outer grid gap" role="alertdialog" aria-label="Confirm deletion"><p>{deletion.text}</p><div class="flex gap"><button onclick={() => finishDeletion(true)}>Delete</button><button onclick={() => finishDeletion(false)}>Cancel</button></div></div>{/if}
+  {#if deletion}<div bind:this={deletionDialog} tabindex="-1" class="box _outer grid gap" role="alertdialog" aria-modal="true" aria-label="Confirm deletion" aria-describedby="kanban-delete-description" onkeydown={deletionKeys}><p id="kanban-delete-description">{deletion.text}</p><div class="flex gap"><button onclick={() => finishDeletion(true)}>Delete</button><button bind:this={deletionCancel} onclick={() => finishDeletion(false)}>Cancel</button></div></div>{/if}
+  <div class="board-content" inert={!!deletion}>
   {#if error}<p role="alert" class="alert error">{error}</p>{/if}
   {#if message}<p class="alert success">{message}</p>{/if}
 
@@ -393,10 +429,12 @@
         {boardProgress} />
     {/if}
   {/if}
+  </div>
 </main>
 
 <style>
   main { width: 100%; margin: 0; padding: clamp(16px, 2.4vw, 32px); }
+  .board-content { display: contents; }
   .sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
   main.fullscreen { position: fixed; inset: 0; z-index: 50; overflow: auto; background: var(--x_light_1, #f6f7f9); }
   .setup { padding: 18px; }
