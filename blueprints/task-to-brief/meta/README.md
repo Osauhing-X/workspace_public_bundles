@@ -2,6 +2,14 @@
 
 Use this Blueprint when a task on your Kanban board needs a clear development brief.
 
+## Before you start
+
+The proposed Workspace preview reads Blueprints from local storage only. Adding this GitHub repository alone will not make this Blueprint appear. If the preview is missing, ask your Workspace administrator to check that your version supports local Blueprint previews and that the collection is available in local storage at `blueprints/task-to-brief/meta/manifest.json`.
+
+You can follow the steps below whenever both modules are available in your Workspace. A preview does not install them.
+
+## Prepare a brief
+
 1. In **Kanban**, pick one task and decide what would count as done.
 2. In **AI Prompt**, select the package you want to build. Copy the task title and requirements into a card. Include a concrete check, such as “After reopening the board, the saved task still appears.”
 3. Review the brief before sharing it. Return to Kanban to update the task as work progresses.
