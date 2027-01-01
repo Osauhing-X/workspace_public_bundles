@@ -3,10 +3,14 @@
   "id": "workspace-automations",
   "kind": "addon",
   "name": "Automations",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "stage": "development",
   "description": "Adds visual JSON workflows, Work navigation and explicit automation execution to Workspace Core.",
-  "core_features": ["automations"],
+  "core_features": [
+    "automations"
+  ],
   "environment": [],
-  "runtime": {"type": "none"}
+  "runtime": {
+    "type": "none"
+  }
 }
