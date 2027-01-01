@@ -17,6 +17,24 @@
   function option(value,label){const node=document.createElement('option');node.value=value;node.textContent=label;return node;}
   function kindOptions(sel){for(const k of Object.keys(g.types))sel.append(option(k,k[0].toUpperCase()+k.slice(1)));}
   function label(name,node){const n=document.createElement('label');n.className='field';n.append(name,node);return n;}
+  function clearNameError(){
+    el('name-error').hidden=true;
+    el('name').removeAttribute('aria-invalid');
+    el('name').removeAttribute('aria-describedby');
+  }
+  function showNameError(message){
+    msg('');
+    const field=el('name'), error=el('name-error');
+    error.textContent=message;
+    error.hidden=false;
+    field.setAttribute('aria-invalid','true');
+    field.setAttribute('aria-describedby',error.id);
+    field.focus();
+    error.scrollIntoView({block:'nearest'});
+  }
+  el('name').addEventListener('input',()=>{
+    if(el('name').value.trim())clearNameError();
+  });
   function msg(s,err=false){el('status').textContent=s;el('status').classList.toggle('error',err);}
   function invalidate(){latest=null;summary();}
   function layout(){
@@ -152,7 +170,7 @@
       const notes=[connected.length?'Connected packages:\n'+connected.join('\n'):'',data.form.connections].filter(Boolean).join('\n\n');
       latest=g.files({...data.form,connections:notes,cards:data.cards,children:data.children,previousManifest:importedManifest,history,mode:el('development-mode').value==='existing'&&(exported||importedManifest)?'existing':'new'});
       return true;
-    }catch(e){invalidate();msg(e.message,true);if(!el('name').value.trim())el('name').focus();return false;}
+    }catch(e){invalidate();if(!el('name').value.trim())showNameError(e.message);else msg(e.message,true);return false;}
   }
   window.addEventListener('message',event=>{
     if(event.source!==window.parent||event.data?.type!=='workspace:response')return;
@@ -189,7 +207,7 @@
   }
   async function save(isExport=false){
     if(busy)return;
-    if(!el('name').value.trim()){msg('Enter a display name before saving.',true);el('name').focus();return;}
+    if(!el('name').value.trim()){showNameError('Enter a display name before saving.');return;}
     const data=snapshot();
     if(isExport)data.history=[...data.history,{date:new Date().toISOString(),cards:data.cards}].slice(-5);
     const serialized=JSON.stringify(data);
@@ -206,6 +224,7 @@
     finally{setBusy(false);}
   }
   function applyDevelopment(d){
+    clearNameError();
     catalog=d?.catalog??[];selected=new Set(d?.selected??[]);importedManifest=d?.sourceManifest??null;history=d?.history??[];key=d?.key??null;revision=d?.revision??0;exported=d?.exported===true;idEdited=!!d;board='requirements';
     for(const field of fields)el(field).value=d?.form?.[field]??({scope:'individual',kind:'module',version:'0.1.0'})[field]??'';
     el('scope').disabled=!!importedManifest;
