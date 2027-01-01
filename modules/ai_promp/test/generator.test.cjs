@@ -6,7 +6,7 @@ const fixture={name:'Töölaud',id:'toolaud',description:'Ülevaade',kind:'modul
 test('creates a UTF-8 prompt brief and restores cards on import',async()=>{
   const data=files(fixture);
   assert.equal(Object.keys(data).length,5);
-  assert.equal(JSON.parse(data['manifest.json']).kind,'module');
+  assert.equal(JSON.parse(data['meta/manifest.json']).kind,'module');
   const read=await importBrief(zip(data));
   assert.equal(read.previousManifest.name,'Töölaud');
   assert.deepEqual(read.cards,fixture.cards);
@@ -15,7 +15,7 @@ test('creates a UTF-8 prompt brief and restores cards on import',async()=>{
 });
 test('preserves declared permissions and runtime in an imported manifest',()=>{
   const old={...fixture,environment:[{key:'EXAMPLE'}],runtime:{type:'node'},ui:{document:'ui/index.html'}};
-  const m=JSON.parse(files({...fixture,mode:'existing',previousManifest:old})['manifest.json']);
+  const m=JSON.parse(files({...fixture,mode:'existing',previousManifest:old})['meta/manifest.json']);
   assert.deepEqual(m.environment,old.environment);
   assert.deepEqual(m.ui,old.ui);
   assert.deepEqual(m.runtime,old.runtime);
@@ -24,7 +24,7 @@ test('bundle uses plural modules path and unique children',async()=>{
   const child={...fixture,id:'overview'};
   const data=files({...fixture,scope:'bundle',children:[child]});
   assert.equal(JSON.parse(data['manifest.json']).id,undefined);
-  assert.equal(JSON.parse(data['modules/overview/manifest.json']).id,'overview');
+  assert.equal(JSON.parse(data['modules/overview/meta/manifest.json']).id,'overview');
   assert.equal((await importBrief(zip(data))).children[0].id,'overview');
   assert.throws(()=>files({...fixture,scope:'bundle',children:[child,child]}),/different/);
 });
@@ -51,7 +51,7 @@ test('service identity survives brief and ZIP round trips without turning into a
   assert.throws(()=>files({...service,...read,mode:'existing',integrationId:'ee.example.changed'}),/integration ID/);
   const legacy={...fixture,kind:'service'};
   const migrated=files({...service,mode:'existing',previousManifest:legacy});
-  assert.equal(JSON.parse(migrated['manifest.json']).service,true);
+  assert.equal(JSON.parse(migrated['meta/manifest.json']).service,true);
   assert.throws(()=>files({...service,integrationId:''}),/integration ID/);
 });
 test('bundle preserves service path and separates application port suggestions',async()=>{
@@ -59,17 +59,17 @@ test('bundle preserves service path and separates application port suggestions',
     ...['alpha','beta'].map(id=>({...fixture,id,kind:'application',description:''}))];
   const bundle=files({...fixture,scope:'bundle',children});
   const restored=await importBrief(zip(bundle));
-  assert.equal(restored.previousManifest.packages[0].path,'services/toolaud/manifest.json');
+  assert.equal(restored.previousManifest.packages[0].path,'services/toolaud/meta/manifest.json');
   assert.equal(restored.children[0].service,true);
   assert.notEqual(restored.children[1].runtime.port,restored.children[2].runtime.port);
   assert.ok(!('description' in restored.children[1]));
   const again=files({...fixture,...restored,scope:'bundle'});
-  assert.equal(again['services/toolaud/manifest.json'],bundle['services/toolaud/manifest.json']);
+  assert.equal(again['services/toolaud/meta/manifest.json'],bundle['services/toolaud/meta/manifest.json']);
 });
 
 test('repairs obsolete empty Application runtime but preserves a configured runtime',()=>{
   const app={...fixture,kind:'application',mode:'existing'};
-  const exportRuntime=runtime=>JSON.parse(files({...app,previousManifest:{...fixture,kind:'application',runtime}})['manifest.json']).runtime;
+  const exportRuntime=runtime=>JSON.parse(files({...app,previousManifest:{...fixture,kind:'application',runtime}})['meta/manifest.json']).runtime;
   assert.equal(exportRuntime({type:'none'}).type,'static');
   const configured={type:'node',port:4100,command:['node','server.js']};
   assert.deepEqual(exportRuntime(configured),configured);
@@ -80,12 +80,12 @@ test('imported scope cannot switch and incomplete old bundle rows require the or
   const app={...fixture,kind:'application'};
   const bundle={...fixture,scope:'bundle',children:[app]};
   const legacy=JSON.parse(files(bundle)['manifest.json']);
-  const individual=JSON.parse(files(app)['manifest.json']);
+  const individual=JSON.parse(files(app)['meta/manifest.json']);
   assert.throws(()=>files({...bundle,previousManifest:individual}),/keep its scope/);
   assert.throws(()=>files({...app,scope:'individual',previousManifest:legacy}),/keep its scope/);
   assert.throws(()=>files({...bundle,mode:'existing',previousManifest:legacy}),/Re-import the original ZIP/);
   const data=files({...bundle,children:[{...fixture,kind:'service',integrationId:'ee.example.sync'}]});
-  const path='services/toolaud/manifest.json';
+  const path='services/toolaud/meta/manifest.json';
   const old=JSON.parse(data[path]);
   delete old.integration_id;
   data[path]=JSON.stringify(old);
@@ -94,3 +94,5 @@ test('imported scope cannot switch and incomplete old bundle rows require the or
   const result=files({...bundle,...restored,mode:'existing'});
   assert.equal(JSON.parse(result[path]).integration_id,'ee.example.repaired');
 });
+
+test('legacy individual and child manifest imports upgrade to canonical meta, conflicting copies fail',async()=>{const individual=files(fixture);const oldIndividual={...individual,'manifest.json':individual['meta/manifest.json']};delete oldIndividual['meta/manifest.json'];assert.equal((await importBrief(zip(oldIndividual))).previousManifest.id,fixture.id);await assert.rejects(importBrief(zip({...individual,'manifest.json':individual['meta/manifest.json']})),/Conflicting/);const bundle=files({...fixture,scope:'bundle',children:[fixture]});const canonical='modules/toolaud/meta/manifest.json',legacy='modules/toolaud/manifest.json';const root=JSON.parse(bundle['manifest.json']);root.packages[0].path=legacy;const oldBundle={...bundle,'manifest.json':JSON.stringify(root),[legacy]:bundle[canonical]};delete oldBundle[canonical];const imported=await importBrief(zip(oldBundle));assert.equal(imported.children[0].id,fixture.id);assert.ok(files({...fixture,...imported,scope:'bundle'})[canonical]);await assert.rejects(importBrief(zip({...oldBundle,[canonical]:bundle[canonical]})),/conflicting/);});

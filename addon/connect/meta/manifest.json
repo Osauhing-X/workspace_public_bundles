@@ -3,7 +3,7 @@
   "id": "extaas-connect-account",
   "integration_id": "io.extaas.connect",
   "kind": "addon",
-  "version": "1.1.31",
+  "version": "1.1.32",
   "name": "Connect",
   "domain": "oux.ee",
   "description": "Manage Connect Premium, review current usage and access invoices for this Workspace.",

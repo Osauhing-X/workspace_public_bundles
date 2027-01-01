@@ -55,17 +55,17 @@
     const cards=(input.cards??[]).slice(0,100).map((c,i)=>({id:clean(c.id,80)||'item-'+(i+1),status:statuses.includes(c.status)?c.status:'requirements',title:clean(c.title,200),description:clean(c.description,3000)})).filter(c=>c.title);
     if(!cards.length)throw Error('Add at least one requirement.');
     const deps=clean(input.connections,10000)||'No selected connections. Do not invent endpoints.';
-    const manifestDocument=bundle?{developmentScope:'bundle',name:clean(input.name,100),packages:manifests.map(m=>({id:m.id,kind:displayKind(m),path:types[displayKind(m)]+'/'+m.id+'/manifest.json'}))}:manifests[0];
+    const manifestDocument=bundle?{developmentScope:'bundle',name:clean(input.name,100),packages:manifests.map(m=>({id:m.id,kind:displayKind(m),path:types[displayKind(m)]+'/'+m.id+'/meta/manifest.json'}))}:manifests[0];
     if(bundle&&!manifestDocument.name)throw Error('Enter a bundle name.');
     const history=Array.isArray(input.history)?input.history.slice(-19):[];
     const o=Object.create(null);
     const out=(p,v)=>{o[p]=typeof v==='string'?v:JSON.stringify(v,null,2)+'\n';};
-    out('manifest.json',manifestDocument);
-    if(bundle) for(const m of manifests)out(types[displayKind(m)]+'/'+m.id+'/manifest.json',m);
+    out(bundle?'manifest.json':'meta/manifest.json',manifestDocument);
+    if(bundle) for(const m of manifests)out(types[displayKind(m)]+'/'+m.id+'/meta/manifest.json',m);
     out('development_requirements.txt','DEVELOPMENT REQUIREMENTS\n\n'+statuses.map(s=>'['+s.toUpperCase()+']\n'+cards.filter(c=>c.status===s).map(c=>'- '+c.title+'\n  '+c.description).join('\n')).join('\n\n')+'\n\n--- WORKSPACE HISTORY JSON ---\n'+JSON.stringify([...history,{date:now.toISOString(),cards}],null,2)+'\n');
     out('promp_and_api_endpoints.txt',(existing?'UPDATE AN EXISTING WORKSPACE PACKAGE. Preserve existing source, identity and unrelated behavior.':'CREATE WORKSPACE PACKAGE SOURCE. The attached files are a development brief, not an installed package.')+'\nRead development_requirements.txt as individual Kanban cards. Implement outstanding requirements; keep already completed behavior. Verify current Core APIs, permission model and manifest schema against official Workspace sources. Do not change Core UI or hard-code access tokens. Use only approved package dependencies and never treat these notes as access grants. Add tests.\n\nAPI CONTRACT NOTES (verify before use)\n'+deps+'\n');
-    out('source_types_code_structure.txt','Workspace package types\n\n'+Object.entries(types).map(([type,path])=>type+': '+path+'/<package-id>/manifest.json').join('\n')+'\n\nKeep code, optional ui/, and documentation inside each package. Use the supported Core sandbox and declared APIs. Use kind integration with service: true for Services. For new static Applications create public/index.html and review the placeholder runtime.port before installation. Preserve existing runtime settings. Folder membership grants no API or data access. Published JSON requires both approvals for the exact caller, target, verb and logical path, for example GET /data/folder?id=calendar&path=/users. Never assume a general RPC endpoint exists.\n');
-    out('bundle_folder_structure.txt',(bundle?'Development bundle (root manifest is a brief, not an installable Core manifest):\n  manifest.json\n'+manifestDocument.packages.map(p=>'  '+p.path).join('\n'):'Individual package ['+displayKind(manifests[0])+']: manifest.json belongs at the package root.')+'\n');
+    out('source_types_code_structure.txt','Workspace package types\n\n'+Object.entries(types).map(([type,path])=>type+': '+path+'/<package-id>/meta/manifest.json').join('\n')+'\n\nKeep code, optional ui/, and documentation inside each package. Use the supported Core sandbox and declared APIs. Use kind integration with service: true for Services. For new static Applications create public/index.html and review the placeholder runtime.port before installation. Preserve existing runtime settings. Folder membership grants no API or data access. Published JSON requires both approvals for the exact caller, target, verb and logical path, for example GET /data/folder?id=calendar&path=/users. Never assume a general RPC endpoint exists.\n');
+    out('bundle_folder_structure.txt',(bundle?'Development bundle (root manifest is a brief, not an installable Core manifest):\n  manifest.json\n'+manifestDocument.packages.map(p=>'  '+p.path).join('\n'):'Individual package ['+displayKind(manifests[0])+']: meta/manifest.json belongs under the package root metadata directory.')+'\n');
     return o;
   }
   function crc(bytes){let c=-1;for(const b of bytes){c^=b;for(let i=0;i<8;i++)c=(c>>>1)^(-(c&1)&0xedb88320);}return(c^-1)>>>0;}
@@ -104,18 +104,20 @@
       if(crc(data)!==v.getUint32(p+16,true))throw Error('ZIP entry integrity check failed.');
       result[path]=decoder.decode(data);p+=46+n+v.getUint16(p+30,true)+v.getUint16(p+32,true);
     }
-    if(p!==end||!result['manifest.json']||!result['development_requirements.txt'])throw Error('Development manifest or requirements missing.');
+    if(p!==end||(!result['manifest.json']&&!result['meta/manifest.json'])||!result['development_requirements.txt'])throw Error('Development manifest or requirements missing.');
     const marker='\n--- WORKSPACE HISTORY JSON ---\n';
     const req=result['development_requirements.txt'].split(marker);
     if(req.length!==2)throw Error('Requirements history is missing or invalid.');
     const history=JSON.parse(req[1]);if(!Array.isArray(history))throw Error('Invalid requirements history.');
-    const previousManifest=JSON.parse(result['manifest.json']);
+    if(result['manifest.json']&&result['meta/manifest.json'])throw Error('Conflicting development manifests.');
+    const previousManifest=JSON.parse(result['meta/manifest.json']??result['manifest.json']);
     let children;
     if(previousManifest.developmentScope==='bundle'){
       const rows=previousManifest.packages;
       if(!Array.isArray(rows)||!rows.length||rows.length>24||new Set(rows.map(row=>row.id)).size!==rows.length)throw Error('Invalid bundle package list.');
       children=rows.map(row=>{
-        if(!Object.hasOwn(types,row.kind)||row.path!==types[row.kind]+'/'+row.id+'/manifest.json'||!Object.hasOwn(result,row.path))throw Error('Invalid bundle package path.');
+        const legacy=types[row.kind]+'/'+row.id+'/manifest.json', canonical=types[row.kind]+'/'+row.id+'/meta/manifest.json';
+        if(!Object.hasOwn(types,row.kind)||![legacy,canonical].includes(row.path)||!Object.hasOwn(result,row.path)||(Object.hasOwn(result,legacy)&&Object.hasOwn(result,canonical)))throw Error('Invalid or conflicting bundle package path.');
         const original=JSON.parse(result[row.path]);
         if(original.id!==row.id||displayKind(original)!==row.kind)throw Error('Bundle package identity mismatch.');
         row.original=original;

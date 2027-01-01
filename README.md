@@ -1,3 +1,3 @@
 # Connect
 
-[Install the Connect add-on](addon/connect/README.md)
+[Install the Connect add-on](addon/connect/meta/README.md)

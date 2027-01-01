@@ -30,3 +30,6 @@ The verified email account can also manage orders in [Iseteenindus](https://iset
 Use only an isolated test Core with a trusted test issuer. The host must support catalogue delivery and explicitly pin CORE_CATALOGUE_TEST_ENDPOINT to https://iseteenindus.oux.ee/@_account/connect/order. Leave it unset outside testing. The issuer must have test billing and a pinned archive release configured. Only test-mode responses are accepted.
 
 After approving a paid test order, open Packages, expand the matching Premium card and choose Install. Review the release ID and version before confirming. A fresh authorization and archive validation precede installation. Review the disabled package and its permissions before enabling it. Hiding previews in Package settings does not revoke a subscription or uninstall packages.
+
+
+Metadata layout: the package descriptor is `meta/manifest.json`; UI, code, build commands and runtime paths remain relative to the original package root. Requires compatible Core metadata locator before release.

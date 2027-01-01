@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.32 — 2026-12-31 (metadata migration draft)
+
+- Move the single descriptor and package documentation under `meta/` without changing the package identity or runtime paths.
+
 ## 1.1.30
 
 - Display the new Connect Premium rates: €5 per completed 24-hour day billed monthly, or €10 per prepaid day. Historical invoice and usage amounts still come from the server.
