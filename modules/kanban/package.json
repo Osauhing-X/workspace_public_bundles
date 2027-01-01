@@ -1,7 +1,7 @@
 {
   "name": "@extaas/module-kanban",
   "private": true,
-  "version": "0.2.7",
+  "version": "0.2.8",
   "type": "module",
   "scripts": {
     "start": "node server/index.js",
