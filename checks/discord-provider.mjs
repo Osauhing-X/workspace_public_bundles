@@ -2,7 +2,7 @@
 // WORKSPACE_DISCORD_TEST_PROVIDER set as for the other compatibility tests.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {pathToFileURL} from 'node:url';
+import {pathToFileURL,fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
 import test from 'node:test';
 
@@ -11,8 +11,9 @@ const {reconcilePackageConnections,packageRelations,setPackageConnection,assertP
   await core('src/lib/server/package_connection_policy.js');
 const {integrationProviderCandidates,authorizeBoundAction} = await core('runtime/integration_bindings.js');
 const providerFile = pathToFileURL(resolve(process.env.WORKSPACE_DISCORD_TEST_PROVIDER));
-const provider = JSON.parse(readFileSync(new URL('../manifest.json',providerFile)));
-const manifest = JSON.parse(readFileSync(new URL('../modules/discord/manifest.json',import.meta.url)));
+const {packageManifestPath} = await core('runtime/package_metadata_fs.js');
+const provider = JSON.parse(readFileSync(packageManifestPath(fileURLToPath(new URL('../',providerFile)))));
+const manifest = JSON.parse(readFileSync(new URL('../modules/discord/meta/manifest.json',import.meta.url)));
 const dependency = provider.integration_id;
 const item = (id,manifest,repo,branch,path) => ({
   manifest, instance_id:id, enabled:true, installed_at:'2026-01-01T00:00:00Z',

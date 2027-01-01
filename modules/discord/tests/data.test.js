@@ -26,7 +26,7 @@ test('Discord message cache is bounded and unknown rooms are removed on refresh'
   assert.deepEqual(state.messages, {});
 });
 test('Discord package has a real opaque-origin UI without a Website renderer declaration', () => {
-  const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url)));
+  const manifest = JSON.parse(readFileSync(new URL('../meta/manifest.json', import.meta.url)));
   assert.equal(manifest.ui.document, 'ui/index.html');
   assert.equal(manifest.application_imports, undefined);
   assert.equal(manifest.ui.data.public_export, undefined);
