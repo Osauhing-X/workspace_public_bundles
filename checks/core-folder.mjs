@@ -13,7 +13,7 @@ const {storedFolderCommand, storedFolderEndpoint, publicFolderSnapshot} = await 
 const branch = 'development';
 
 for (const path of ["addons/github"]) {
-  const manifest = JSON.parse(readFileSync(new URL('../' + path + '/manifest.json', import.meta.url)));
+  const manifest = JSON.parse(readFileSync(new URL('../' + path + '/meta/manifest.json', import.meta.url)));
   const source = {type:'github', repository:'https://github.com/Osauhing-X/workspace_public_bundles',
     verified_owner:'osauhing-x', branch, path};
   const item = {manifest, source, instance_id:'sample', enabled:true, installed_at:'2026-01-01T00:00:00Z'};
