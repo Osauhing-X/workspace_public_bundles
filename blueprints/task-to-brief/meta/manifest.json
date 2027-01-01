@@ -1,0 +1,19 @@
+[
+  {
+    "id": "task-to-brief",
+    "name": "Task to Brief",
+    "description": "Choose a Kanban task and copy its requirements into AI Prompt to prepare a development brief. Update the board manually as work progresses.",
+    "packages": [
+      {
+        "id": "kanban",
+        "source": "https://github.com/Osauhing-X/workspace_public_bundles",
+        "branch": "team_bundle"
+      },
+      {
+        "id": "ai-promp",
+        "source": "https://github.com/Osauhing-X/workspace_public_bundles",
+        "branch": "starter"
+      }
+    ]
+  }
+]
